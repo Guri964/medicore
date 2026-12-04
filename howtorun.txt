@@ -1,0 +1,246 @@
+C362 MEDICORE - SETUP AND RUN GUIDE (WINDOWS POWERSHELL)
+=========================================================
+
+All commands are typed in Windows PowerShell, inside the project folder.
+Lines starting with "PS>" are commands; do not type the "PS>" itself.
+
+
+---------------------------------------------------------------------
+1. PREREQUISITES
+---------------------------------------------------------------------
+- Python 3.11 (the project is tested with 3.11).
+  Check:   PS> py -3.11 --version
+  Expected output: Python 3.11.x
+- (Optional) Git, for updating the code.
+- A Gmail account (or other SMTP mailbox) that will SEND the OTP e-mails.
+
+
+---------------------------------------------------------------------
+2. OPEN THE PROJECT FOLDER
+---------------------------------------------------------------------
+PS> cd "C:\path\to\medicore"
+
+If PowerShell refuses to run scripts in step 3, allow local scripts once:
+PS> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+
+
+---------------------------------------------------------------------
+3. CREATE AND ACTIVATE THE VIRTUAL ENVIRONMENT
+---------------------------------------------------------------------
+PS> py -3.11 -m venv .venv
+PS> .\.venv\Scripts\Activate.ps1
+(Your prompt now starts with "(.venv)". Re-run Activate.ps1 in every new terminal.)
+
+PS> python -m pip install --upgrade pip
+PS> pip install -r requirements_updated.txt
+
+(No new runtime libraries were added by this update; password hashing uses
+Werkzeug, which is already a Flask dependency.)
+
+
+---------------------------------------------------------------------
+4. CONFIGURE .env
+---------------------------------------------------------------------
+PS> Copy-Item .env.example .env        (skip if you already have a .env - then
+                                        just add any missing keys from .env.example)
+PS> notepad .env
+
+Fill in at least:
+
+  FLASK_SECRET_KEY   Generate one with:
+                     PS> python -c "import secrets; print(secrets.token_hex(32))"
+                     Paste the output. Keep it secret and keep it stable
+                     (changing it signs everyone out and cancels pending OTPs).
+
+  SENDER_EMAIL       The Gmail address that sends the OTPs.
+  SENDER_PASSWORD    A Gmail APP PASSWORD (16 letters) - NOT the normal Gmail password:
+                       1. Sign in to that Google account -> Manage your Google Account
+                       2. Security -> turn ON 2-Step Verification
+                       3. Security -> "App passwords" -> create one (name it "MediCore")
+                       4. Copy the 16-letter code into SENDER_PASSWORD
+                          (spaces are fine; they are removed automatically)
+  SMTP_HOST=smtp.gmail.com
+  SMTP_PORT=587
+  SMTP_SECURITY=starttls
+
+Leave MEDICORE_DB_PATH empty to keep using database\hospital.db.
+GROQ_API_KEY is optional (AI features); login works without it.
+
+
+---------------------------------------------------------------------
+5. CHECK THE E-MAIL SETTINGS
+---------------------------------------------------------------------
+Static check (no e-mail sent):
+PS> python scripts\check_email_config.py
+
+Real test (sends ONE e-mail to SENDER_EMAIL itself - nobody else):
+PS> python scripts\check_email_config.py --send
+
+"RESULT: SUCCESS" -> SMTP works. Check the inbox (and spam folder).
+"FAILED (SMTPAuthenticationError)" -> wrong SENDER_EMAIL / App Password, or
+2-Step Verification is off. The console shows a sanitised [EMAIL ERROR] line;
+passwords are never printed.
+
+
+---------------------------------------------------------------------
+6. UPGRADING AN EXISTING DATABASE (DO THIS ONCE, BEFORE FIRST START)
+---------------------------------------------------------------------
+Make sure the application is NOT running.
+
+6.1 Manual safety copy (recommended in addition to the automatic backups):
+PS> Copy-Item database\hospital.db "database\hospital-before-upgrade-$(Get-Date -Format yyyyMMdd-HHmm).db"
+
+6.2 Backup with the tool (consistent copy into database\backups\):
+PS> python scripts\db_backup.py backup --label before-upgrade
+
+6.3 Read-only audit report (roles, invalid e-mails, plaintext passwords, integrity):
+PS> python scripts\db_audit.py --expected-users 45
+The report is written to reports\db_audit-<date>.md. It contains names and
+e-mail addresses - keep it private. Send the "needs confirmation" items to the
+client (see CLIENT_ACTION_CHECKLIST.md). NOTHING is changed by the audit.
+
+6.4 Schema migration (additive only: new columns/tables/indexes, no data removed):
+PS> python scripts\migrate_db.py              (dry run - lists the changes)
+PS> python scripts\migrate_db.py --apply      (backs up, applies, runs integrity check)
+(If you skip this, the app applies the same changes automatically at start-up,
+also after taking a backup.)
+
+6.5 Password hashing (replaces plaintext passwords with secure hashes):
+PS> python scripts\migrate_passwords.py           (dry run - counts only)
+PS> python scripts\migrate_passwords.py --apply   (backs up, hashes, verifies every hash)
+IMPORTANT: the backup made by this step still contains the old plaintext
+passwords. After you have verified the application works, delete that backup
+file securely (or move it to encrypted storage).
+
+
+---------------------------------------------------------------------
+7. RUN THE APPLICATION
+---------------------------------------------------------------------
+PS> python app.py
+
+Open http://127.0.0.1:5000 in the browser.
+- The app can be started from any folder; the database path is resolved
+  relative to the project, e.g.  PS> python C:\path\to\medicore\app.py
+- A brand-new database (no database\hospital.db) is created with demo data.
+  Demo accounts use the reserved domain "medicore.example", so they cannot
+  receive OTPs until real addresses are entered (set SEED_ADMIN_EMAIL in .env
+  BEFORE the very first start to give the new admin a real address).
+- Development auto-reload: set FLASK_DEBUG=1 in .env (keep 0 in production).
+- Stop the server with Ctrl+C.
+
+
+---------------------------------------------------------------------
+8. HOW LOGIN WORKS NOW
+---------------------------------------------------------------------
+1. Choose the role card (Patient / Doctor / Admin / Lab) and type the username.
+   Username is not case-sensitive and surrounding spaces are ignored.
+2. Click "Send OTP". The page always shows the same neutral message
+   ("If the username and role match an account with a valid registered email
+   address, a 6-digit code has been sent...") so outsiders cannot discover
+   which usernames exist. If no code arrives, check the server console:
+     [AUTH] OTP not sent for user_id=N: registered email is malformed ...
+   means the account's e-mail must be corrected (section 10).
+   If e-mail sending itself fails, the page shows an error (never "sent").
+3. Enter the 6-digit code (valid 10 minutes, single use, 5 wrong tries max).
+   "Resend OTP" becomes available after 60 seconds; a resend cancels the
+   previous code.
+Limits (configurable in .env): 5 codes per account per hour, per-IP limits.
+Doctor self-registration on the Sign Up page is refused with a clear message;
+doctor accounts are created by the administrator (Admin dashboard -> + Add Doctor).
+
+
+---------------------------------------------------------------------
+9. TRANSFER THE ADMINISTRATOR E-MAIL TO THE CLIENT
+---------------------------------------------------------------------
+ONLY after the client has given (a) their e-mail address in writing and
+(b) written authorisation. SMTP (section 5) must work first.
+
+PS> python scripts\transfer_admin_email.py --authorized-by "Client name, approval e-mail dated 2026-12-04"
+
+The script:
+  - shows the target account (user ID 1, username admin) and refuses if it is
+    not an Administrator;
+  - asks for the new address twice (it is never typed on the command line);
+  - rejects invalid / placeholder addresses and addresses used by another account;
+  - e-mails a 6-digit confirmation code to the NEW address; the client reads it
+    back to you and you type it in (proves the client receives admin OTPs);
+  - asks you to type TRANSFER, takes a backup, updates only users.email,
+    keeps the user ID / username / role / all related records;
+  - cancels outstanding admin OTPs, signs out every existing admin session,
+    and writes an audit entry (auth_audit_log).
+Then log in at /login as Admin with the same username; the OTP goes to the client.
+
+Alternative non-interactive input (address held in a session variable, not in history):
+PS> $env:NEW_ADMIN_EMAIL = Read-Host "Client admin e-mail"
+PS> python scripts\transfer_admin_email.py --email-env NEW_ADMIN_EMAIL --authorized-by "..."
+PS> Remove-Item Env:NEW_ADMIN_EMAIL
+
+Use another account ID with --user-id N. --skip-verification exists only for
+when SMTP cannot be used and the address was verified another way (not recommended).
+
+
+---------------------------------------------------------------------
+10. CORRECT DOCTOR / STAFF / PATIENT E-MAIL ADDRESSES
+---------------------------------------------------------------------
+Option A (browser): log in as Admin -> "Accounts Needing Email Correction"
+panel -> "Update" -> enter the confirmed address twice.
+Option B (command line):
+PS> python scripts\update_user_email.py --list
+PS> python scripts\update_user_email.py --user-id 3
+Both validate the address, update users.email AND the doctor profile e-mail,
+cancel pending OTPs, sign the user out and write an audit entry.
+Only enter addresses confirmed by the person. Never guess or invent addresses.
+
+
+---------------------------------------------------------------------
+11. CONFIRMED ROLE CORRECTIONS (e.g. "doctorm")
+---------------------------------------------------------------------
+Roles are NEVER changed automatically. After the client confirms in writing:
+PS> python scripts\set_user_role.py --user-id 35 --role Doctor --department Cardiology --specialization Cardiology --license IMC-12345 --authorized-by "Client confirmation 2026-12-04"
+(Use the real user ID from the audit report.) A doctor profile is created if
+missing; the existing patient profile is kept for review; a backup is taken.
+
+
+---------------------------------------------------------------------
+12. BACKUP AND ROLLBACK
+---------------------------------------------------------------------
+List backups:      PS> python scripts\db_backup.py list
+Create backup:     PS> python scripts\db_backup.py backup --label my-note
+Restore (rollback) - stop the app first:
+                   PS> python scripts\db_backup.py restore database\backups\<file>.db
+                   (type RESTORE to confirm; a safety copy of the current DB is made first)
+Manual alternative: stop the app and copy the saved .db file over database\hospital.db.
+
+Code rollback: the database changes are additive, so the previous code version
+still runs against a migrated database (it ignores the new columns/tables).
+Restoring the database is only needed to undo data changes (e.g. an e-mail
+transfer or password hashing).
+
+
+---------------------------------------------------------------------
+13. RUN THE AUTOMATED TESTS
+---------------------------------------------------------------------
+PS> pip install -r requirements-dev.txt
+PS> python -m pytest -v
+Tests use temporary databases and MOCKED e-mail; database\hospital.db is
+never touched and no e-mail is sent.
+
+Optional browser-script test of the login page (needs Node.js 18+):
+PS> mkdir $env:TEMP\fe; cd $env:TEMP\fe; npm install --no-save jsdom@24; cd "C:\path\to\medicore"
+Terminal 1:  PS> python tests\frontend\serve_test_app.py 5055 $env:TEMP\fe-work
+Terminal 2:  PS> $env:BASE_URL="http://127.0.0.1:5055"; $env:WORKDIR="$env:TEMP\fe-work"; $env:NODE_PATH="$env:TEMP\fe\node_modules"
+             PS> node tests\frontend\login_page.test.js
+
+
+---------------------------------------------------------------------
+14. TROUBLESHOOTING
+---------------------------------------------------------------------
+- "No code arrives": look at the server console for [AUTH] / [EMAIL ERROR] lines.
+  * "registered email is malformed/placeholder" -> fix the address (section 10)
+  * "SMTPAuthenticationError" -> App Password / 2-Step Verification (section 4)
+  * "ConfigurationError" -> SENDER_EMAIL / SENDER_PASSWORD missing in .env
+  * Also check that the username/role pair is right (e.g. a user stored as
+    Patient cannot log in with the Doctor card) - see the audit report.
+- "Please wait N seconds": resend cooldown / rate limit; wait and retry.
+- Everyone is signed out after a restart: FLASK_SECRET_KEY is not set in .env.
+- Port 5000 busy: set PORT=5001 in .env.

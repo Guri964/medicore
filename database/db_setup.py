@@ -1,14 +1,256 @@
 import sqlite3
 import os
-from datetime import datetime, timedelta
+import secrets
+import logging
+from datetime import datetime, timedelta, timezone
 import random
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'hospital.db')
+logger = logging.getLogger('medicore.db')
+
+# Directory containing this file, resolved to an absolute path so the
+# database location never depends on the current working directory.
+DATABASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(DATABASE_DIR)
+# Optional override; by default backups go to a 'backups' folder next to the DB file.
+BACKUP_DIR = None
+
+
+def _resolve_db_path():
+    """
+    Resolve the SQLite path.
+
+    * Default: <project>/database/hospital.db (unchanged location).
+    * Optional override: MEDICORE_DB_PATH (relative paths are resolved
+      against the project root, not the working directory). Used for
+      isolated test databases.
+    """
+    override = os.getenv('MEDICORE_DB_PATH', '').strip()
+    if override:
+        if not os.path.isabs(override):
+            override = os.path.join(PROJECT_ROOT, override)
+        return os.path.abspath(override)
+    return os.path.join(DATABASE_DIR, 'hospital.db')
+
+
+DB_PATH = _resolve_db_path()
+
+
+def get_backup_dir(db_path=None):
+    if BACKUP_DIR:
+        return BACKUP_DIR
+    env_dir = os.getenv('MEDICORE_BACKUP_DIR', '').strip()
+    if env_dir:
+        return os.path.abspath(env_dir if os.path.isabs(env_dir) else os.path.join(PROJECT_ROOT, env_dir))
+    return os.path.join(os.path.dirname(os.path.abspath(db_path or DB_PATH)), 'backups')
+
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def utc_now_str():
+    """UTC timestamp in the same format SQLite's CURRENT_TIMESTAMP uses."""
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+
+
+# ---------------------------------------------------------------------------
+# Backups (sqlite3 online backup API - safe while the app is running)
+# ---------------------------------------------------------------------------
+def backup_database(label='manual', db_path=None, backup_dir=None):
+    """Create a consistent copy of the database and return its path."""
+    db_path = db_path or DB_PATH
+    if not os.path.exists(db_path):
+        raise FileNotFoundError(f'Database not found: {db_path}')
+    backup_dir = backup_dir or get_backup_dir(db_path)
+    os.makedirs(backup_dir, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    safe_label = ''.join(ch if ch.isalnum() or ch in '-_' else '-' for ch in label)
+    base = os.path.splitext(os.path.basename(db_path))[0]
+    dest = os.path.join(backup_dir, f'{base}-{stamp}-{safe_label}.db')
+    src = sqlite3.connect(db_path, timeout=15)
+    dst = sqlite3.connect(dest)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return dest
+
+
+def restore_database(backup_path, db_path=None):
+    """Restore a backup over the live database (a safety copy is taken first)."""
+    db_path = db_path or DB_PATH
+    if not os.path.exists(backup_path):
+        raise FileNotFoundError(backup_path)
+    safety = backup_database('pre-restore', db_path=db_path) if os.path.exists(db_path) else None
+    src = sqlite3.connect(backup_path)
+    dst = sqlite3.connect(db_path, timeout=15)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return safety
+
+
+# ---------------------------------------------------------------------------
+# Non-destructive schema migrations
+# ---------------------------------------------------------------------------
+# Every step only ADDS tables / columns / indexes. Nothing is dropped,
+# renamed or rewritten, so existing rows, IDs and relationships are kept.
+_ADDITIVE_COLUMNS = [
+    # (table, column, definition)
+    ('users', 'last_active', 'TIMESTAMP'),
+    ('users', 'session_version', 'INTEGER NOT NULL DEFAULT 0'),
+    ('appointments', 'reminder_sent', 'INTEGER DEFAULT 0'),
+    ('lab_tests', 'report_content', 'TEXT'),
+    ('user_otps', 'attempts', 'INTEGER NOT NULL DEFAULT 0'),
+]
+
+
+def _table_exists(conn, table):
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone() is not None
+
+
+def _columns(conn, table):
+    return {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
+
+
+def _index_exists(conn, name):
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (name,)
+    ).fetchone() is not None
+
+
+def case_insensitive_username_duplicates(conn):
+    return conn.execute(
+        """SELECT lower(trim(username)) AS norm, COUNT(*) AS n, group_concat(id) AS ids
+           FROM users GROUP BY lower(trim(username)) HAVING COUNT(*) > 1"""
+    ).fetchall()
+
+
+def pending_schema_changes(conn):
+    """List the additive changes ensure_schema() would apply (for dry runs)."""
+    changes = []
+    for table in ('user_otps', 'auth_audit_log'):
+        if not _table_exists(conn, table):
+            changes.append(f'create table {table}')
+    for table, column, _ in _ADDITIVE_COLUMNS:
+        if _table_exists(conn, table) and column not in _columns(conn, table):
+            changes.append(f'add column {table}.{column}')
+        elif not _table_exists(conn, table) and table == 'user_otps':
+            pass  # created with the column
+    if _table_exists(conn, 'users') and not _index_exists(conn, 'idx_users_username_ci'):
+        if not case_insensitive_username_duplicates(conn):
+            changes.append('create unique index idx_users_username_ci')
+    if _table_exists(conn, 'user_otps') and not _index_exists(conn, 'idx_user_otps_user'):
+        changes.append('create index idx_user_otps_user')
+    return changes
+
+
+def ensure_schema(conn=None):
+    """
+    Apply additive, idempotent migrations. Returns the list of applied changes.
+    Safe to run on every start-up.
+    """
+    own = conn is None
+    if own:
+        conn = sqlite3.connect(DB_PATH, timeout=15)
+    applied = []
+    try:
+        cur = conn.cursor()
+        if not _table_exists(conn, 'user_otps'):
+            cur.execute('''
+            CREATE TABLE IF NOT EXISTS user_otps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                otp_hash TEXT NOT NULL,
+                expires_at TIMESTAMP NOT NULL,
+                used INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )''')
+            applied.append('create table user_otps')
+
+        if not _table_exists(conn, 'auth_audit_log'):
+            cur.execute('''
+            CREATE TABLE IF NOT EXISTS auth_audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event TEXT NOT NULL,
+                actor TEXT,
+                target_user_id INTEGER,
+                details TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )''')
+            applied.append('create table auth_audit_log')
+
+        for table, column, definition in _ADDITIVE_COLUMNS:
+            if _table_exists(conn, table) and column not in _columns(conn, table):
+                cur.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+                applied.append(f'add column {table}.{column}')
+                if table == 'user_otps' and column == 'attempts':
+                    # One-time: OTPs issued by the previous implementation used
+                    # an unsalted hash and local-time expiry. They are short-lived,
+                    # so invalidate any still outstanding (rows are kept).
+                    cur.execute('UPDATE user_otps SET used = 1 WHERE used = 0')
+
+        if _table_exists(conn, 'users') and not _index_exists(conn, 'idx_users_username_ci'):
+            dups = case_insensitive_username_duplicates(conn)
+            if dups:
+                logger.warning(
+                    '[DB] Case-insensitive duplicate usernames exist (%d group(s)); '
+                    'unique index NOT created. Run scripts/db_audit.py.', len(dups))
+            else:
+                cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci '
+                            'ON users (lower(trim(username)))')
+                applied.append('create unique index idx_users_username_ci')
+
+        if _table_exists(conn, 'user_otps') and not _index_exists(conn, 'idx_user_otps_user'):
+            cur.execute('CREATE INDEX IF NOT EXISTS idx_user_otps_user ON user_otps (user_id, used)')
+            applied.append('create index idx_user_otps_user')
+
+        conn.commit()
+    finally:
+        if own:
+            conn.close()
+    return applied
+
+
+def bootstrap_database():
+    """
+    Start-up entry point.
+
+    * New install (no DB file): create tables and demo seed data.
+    * Existing DB: back it up ONLY if additive migrations are pending, then
+      apply them. Existing data is never deleted or recreated.
+    """
+    if not os.path.exists(DB_PATH):
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        initialize_database()
+        seed_sample_data()
+        logger.info('[DB] New database initialised with sample data at %s', DB_PATH)
+        return {'created': True, 'applied': [], 'backup': None}
+
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        pending = pending_schema_changes(conn)
+    finally:
+        conn.close()
+    backup_path = None
+    applied = []
+    if pending:
+        backup_path = backup_database('pre-schema-migration')
+        logger.info('[DB] Backup created before schema migration: %s', backup_path)
+        initialize_database()  # CREATE TABLE IF NOT EXISTS for any missing tables
+        applied = ensure_schema()
+        logger.info('[DB] Applied schema changes: %s', ', '.join(applied) or 'none')
+    return {'created': False, 'applied': applied, 'backup': backup_path}
+
 
 def initialize_database():
     conn = sqlite3.connect(DB_PATH)
@@ -115,7 +357,8 @@ def initialize_database():
         role TEXT,
         full_name TEXT,
         contact TEXT,
-        last_active TIMESTAMP
+        last_active TIMESTAMP,
+        session_version INTEGER NOT NULL DEFAULT 0
     )
     ''')
     
@@ -192,19 +435,35 @@ def initialize_database():
         expires_at TIMESTAMP NOT NULL,
         used INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        attempts INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )
     ''')
 
-    # Safe DB Migration for existing databases: Add reminder_sent column if it doesn't exist
-    try:
-        cursor.execute("ALTER TABLE appointments ADD COLUMN reminder_sent INTEGER DEFAULT 0")
-        print("Migration: Added 'reminder_sent' column to existing appointments table.")
-    except sqlite3.OperationalError:
-        pass # Column already exists, safe to ignore
-
     conn.commit()
+    # Additive migrations for databases created by older versions
+    # (reminder_sent, last_active, report_content, session_version, OTP attempts...)
+    ensure_schema(conn)
     conn.close()
+
+# Demo seed data uses the RFC 2606 reserved domain ".example", which can never
+# receive mail, so no OTP is ever sent to a real third party by accident.
+SEED_EMAIL_DOMAIN = 'medicore.example'
+
+
+def _seed_password_hash():
+    """Seeded demo accounts get a random (unknown) password, stored hashed.
+    Login is OTP-based, so nobody needs these values."""
+    from utils.auth_utils import hash_password
+    return hash_password(secrets.token_urlsafe(16))
+
+
+def _seed_email(display_name):
+    """'Dr. Rajesh Kumar' -> 'rajesh.kumar@medicore.example' (no 'dr..' artefact)."""
+    parts = [p.strip('.').lower() for p in display_name.split()]
+    parts = [p for p in parts if p and p not in ('dr', 'mr', 'mrs', 'ms')]
+    return f"{'.'.join(parts)}@{SEED_EMAIL_DOMAIN}"
+
 
 def seed_sample_data():
     conn = sqlite3.connect(DB_PATH)
@@ -212,15 +471,18 @@ def seed_sample_data():
     
     cursor.execute("SELECT COUNT(*) FROM users")
     if cursor.fetchone()[0] == 0:
-        # Admin Account
+        # Admin Account - the real admin address is never hardcoded. Set
+        # SEED_ADMIN_EMAIL before the first run, or use
+        # scripts/transfer_admin_email.py afterwards.
+        admin_email = os.getenv('SEED_ADMIN_EMAIL', '').strip() or f'admin@{SEED_EMAIL_DOMAIN}'
         cursor.execute('''INSERT INTO users (username, password, email, role, full_name, contact) 
                           VALUES (?, ?, ?, ?, ?, ?)''', 
-                         ('admin', 'admin123', 'manish.qriocity@gmail.com', 'Administrator', 'System Administrator', '9876543210'))
+                         ('admin', _seed_password_hash(), admin_email, 'Administrator', 'System Administrator', '9876543210'))
                          
         # Lab Account
         cursor.execute('''INSERT INTO users (username, password, email, role, full_name, contact) 
                           VALUES (?, ?, ?, ?, ?, ?)''', 
-                         ('lab_tech', 'lab123', 'lab@hospital.com', 'Lab', 'Lab Technician', '9876543211'))
+                         ('lab_tech', _seed_password_hash(), f'lab@{SEED_EMAIL_DOMAIN}', 'Lab', 'Lab Technician', '9876543211'))
         
         departments = ['Cardiology', 'Neurology', 'Orthopedics', 'General Medicine']
         
@@ -236,11 +498,11 @@ def seed_sample_data():
         for dept in departments:
             for name in doctor_names[dept]:
                 username = f"dr.{name.split()[1].lower()}{doc_counter}"
-                email = f"{name.replace(' ', '.').lower()}@hospital.com"
+                email = _seed_email(name)
                 
                 # Create User
                 cursor.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
-                             (username, 'doctor123', email, 'Doctor', name, f'98765000{doc_counter:02d}'))
+                             (username, _seed_password_hash(), email, 'Doctor', name, f'98765000{doc_counter:02d}'))
                 user_id = cursor.lastrowid
                 
                 # Create Doctor Profile
@@ -262,12 +524,12 @@ def seed_sample_data():
         pat_counter = 1
         for name, dept in patient_data:
             username = f"patient{pat_counter}"
-            email = f"{name.replace(' ', '.').lower()}@email.com"
+            email = _seed_email(name)
             contact = f'98765111{pat_counter:02d}'
             
             # Create User
             cursor.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
-                         (username, 'patient123', email, 'Patient', name, contact))
+                         (username, _seed_password_hash(), email, 'Patient', name, contact))
             user_id = cursor.lastrowid
             
             # Create Patient Profile
@@ -360,6 +622,9 @@ def seed_sample_data():
     conn.close()
 
 if __name__ == '__main__':
-    initialize_database()
-    seed_sample_data()
-    print("Database initialized successfully!")
+    import sys
+    if PROJECT_ROOT not in sys.path:
+        sys.path.insert(0, PROJECT_ROOT)
+    logging.basicConfig(level=logging.INFO)
+    result = bootstrap_database()
+    print(f"Database ready at {DB_PATH}: {result}")

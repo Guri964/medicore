@@ -15,3 +15,6 @@ __pycache__/
 
 *.log
 node_modules/
+# Database backups and audit reports contain personal data
+database/backups/
+reports/

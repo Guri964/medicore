@@ -1,9 +1,18 @@
+import os
+import re
+import logging
+import secrets
+
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from functools import wraps
 from dotenv import load_dotenv
-load_dotenv()  
 
-from database.db_setup import initialize_database, seed_sample_data, get_db_connection
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Load <project>/.env explicitly so configuration works regardless of the
+# directory the app is started from.
+load_dotenv(os.path.join(BASE_DIR, '.env'))
+
+from database.db_setup import initialize_database, seed_sample_data, get_db_connection, bootstrap_database
 from agents.appointment_agent import *
 from agents.inventory_agent import (
     predict_stock_needs, approve_restock, get_inventory_stats,
@@ -19,18 +28,63 @@ from utils.gemini_chatbot import get_chatbot_response, get_simple_response
 from agents.chat_agent import process_chat_message
 from utils.scheduler import init_scheduler
 from datetime import datetime, timedelta
-import os
-import re
-import logging
-from otp_service import create_and_store_otp, verify_otp
+from otp_service import create_and_store_otp, verify_otp, invalidate_user_otps, recent_otp_count, otp_expiry_minutes
 from utils.email_sender import send_email
 from utils.groq_summarizer import generate_soap_draft
+from utils.auth_utils import (
+    ROLE_DASHBOARDS, MIN_PASSWORD_LENGTH,
+    normalize_role, normalize_username, resolve_login_user, username_exists,
+    is_valid_new_username, validate_email, is_placeholder_email, is_deliverable_email,
+    email_issue, hash_password, mask_email, identifier_fingerprint,
+)
+from utils.rate_limiter import SlidingWindowLimiter
+from utils.account_service import AccountError, change_user_email, list_email_issues, email_in_use
+import sqlite3
 
 
 logging.basicConfig(level=logging.INFO)
+auth_logger = logging.getLogger('medicore.auth')
+
+
+def _env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def _env_int(name, default):
+    try:
+        return int(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+
 
 app = Flask(__name__)
-app.secret_key = 'hospital_secret_key_2024'
+# The session-signing key must be secret. The previous hardcoded value allowed
+# anyone with the source code to forge an Administrator session cookie.
+_secret_key = os.getenv('FLASK_SECRET_KEY') or os.getenv('SECRET_KEY')
+if not _secret_key:
+    _secret_key = secrets.token_hex(32)
+    auth_logger.warning('[CONFIG] FLASK_SECRET_KEY is not set - using a random key; '
+                        'users will be signed out whenever the server restarts.')
+app.secret_key = _secret_key
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=_env_bool('SESSION_COOKIE_SECURE', False),
+)
+if _env_bool('TRUST_PROXY', False):
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+# Create the database on first run, or apply additive (non-destructive)
+# schema migrations to an existing one - a backup is taken first.
+bootstrap_database()
+
+# In-memory limiter for public auth endpoints (see utils/rate_limiter.py)
+AUTH_LIMITER = SlidingWindowLimiter()
+
 
 def login_required(f):
     @wraps(f)
@@ -57,101 +111,189 @@ def update_last_active():
     if 'user_id' in session:
         try:
             conn = get_db_connection()
-            conn.execute('UPDATE users SET last_active = ? WHERE id = ?', 
-                        (datetime.now(), session['user_id']))
-            conn.commit()
-            conn.close()
-        except Exception:
-            pass # Fail silently if DB not ready or other issue
+            try:
+                row = conn.execute('SELECT role, session_version FROM users WHERE id = ?',
+                                   (session['user_id'],)).fetchone()
+                # Revoke the session if the account was removed, its role changed,
+                # or its sessions were revoked (e.g. after an e-mail transfer).
+                if (row is None
+                        or normalize_role(row['role']) != session.get('role')
+                        or (row['session_version'] or 0) != session.get('session_version', 0)):
+                    session.clear()
+                    return
+                conn.execute('UPDATE users SET last_active = ? WHERE id = ?',
+                             (datetime.now(), session['user_id']))
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as e:
+            # Fail closed: an unverifiable session is treated as signed out.
+            auth_logger.warning('[AUTH] Session validation failed (%s); signing out', type(e).__name__)
+            session.clear()
 
 @app.route('/')
 def landing():
     return render_template('index.html')
 
+# ---------------------------------------------------------------------------
+# Authentication (username + role + e-mailed OTP)
+# ---------------------------------------------------------------------------
+GENERIC_LOGIN_FAILURE = 'Invalid or expired code. Please check the code or request a new one.'
+INVALID_ROLE_MESSAGE = 'Please select a valid role (Patient, Doctor, Admin or Lab).'
+
+
+def _auth_settings():
+    return {
+        'cooldown': max(1, _env_int('OTP_RESEND_COOLDOWN_SECONDS', 60)),
+        'sends_per_hour': max(1, _env_int('OTP_MAX_SENDS_PER_HOUR', 5)),
+        'ip_send_limit': max(1, _env_int('AUTH_IP_SEND_LIMIT', 20)),
+        'ip_verify_limit': max(1, _env_int('AUTH_IP_VERIFY_LIMIT', 30)),
+        'id_verify_limit': max(1, _env_int('AUTH_ID_VERIFY_LIMIT', 10)),
+        'window': max(60, _env_int('AUTH_RATE_WINDOW_SECONDS', 900)),
+    }
+
+
+def _client_ip():
+    return request.remote_addr or 'unknown'
+
+
+def _rate_limited(retry_after, message=None):
+    resp = jsonify({
+        'success': False,
+        'message': message or f'Too many requests. Please wait {retry_after} seconds and try again.',
+        'retry_after': retry_after,
+    })
+    resp.status_code = 429
+    resp.headers['Retry-After'] = str(retry_after)
+    return resp
+
+
+def _generic_otp_response(cfg):
+    minutes = otp_expiry_minutes()
+    return jsonify({
+        'success': True,
+        'message': ('If the username and role match an account with a valid registered email '
+                    f'address, a 6-digit code has been sent to it. The code expires in {minutes} minutes.'),
+        'resend_after': cfg['cooldown'],
+        'expires_in': minutes * 60,
+    })
+
+
+def _read_credentials(data):
+    """Shared normalisation for the OTP-send and OTP-login flows."""
+    username = normalize_username(data.get('username'))
+    raw_role = data.get('role')
+    role = normalize_role(raw_role)
+    return username, raw_role, role
+
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        data = request.get_json()
-        username = data.get('username')
-        role = data.get('role')
+        data = request.get_json(silent=True) or {}
+        username, raw_role, role = _read_credentials(data)
         otp = data.get('otp')
-        
-        if not username or not role or not otp:
-             return jsonify({'success': False, 'message': 'Missing required fields'}), 400
+        otp = otp.strip() if isinstance(otp, str) else ('' if otp is None else str(otp).strip())
+
+        if not username or not raw_role or not otp:
+            return jsonify({'success': False, 'message': 'Missing required fields'}), 400
+        if not role:
+            return jsonify({'success': False, 'message': INVALID_ROLE_MESSAGE}), 400
+        if not re.fullmatch(r'\d{6}', otp):
+            return jsonify({'success': False, 'message': 'Please enter the 6-digit code from your email.'}), 400
+
+        cfg = _auth_settings()
+        ident = identifier_fingerprint(f'{username}|{role}')
+        allowed, retry = AUTH_LIMITER.check_many([
+            (f'verify-ip:{_client_ip()}', cfg['ip_verify_limit'], cfg['window']),
+            (f'verify-id:{ident}', cfg['id_verify_limit'], cfg['window']),
+        ])
+        if not allowed:
+            auth_logger.warning('[AUTH] Login rate limit hit (id=%s)', ident)
+            return _rate_limited(retry)
 
         conn = get_db_connection()
-        user = conn.execute('SELECT * FROM users WHERE username = ? AND role = ?', 
-                          (username, role)).fetchone()
-        conn.close()
-        
-        if not user:
-            return jsonify({'success': False, 'message': 'Invalid username or role'}), 401
-            
-        # Verify the OTP
-        is_valid, message = verify_otp(user['id'], otp)
-        
-        if is_valid:
-            session['user'] = username
-            session['role'] = user['role']
-            session['user_id'] = user['id']
-            session['full_name'] = user['full_name']
-            
-            if user['role'] == 'Administrator':
-                redirect_url = '/admin-dashboard'
-            elif user['role'] == 'Doctor':
-                redirect_url = '/doctor-dashboard'
-            elif user['role'] == 'Lab':
-                redirect_url = '/lab-dashboard'
-            else:
-                redirect_url = '/dashboard'
-            
-            return jsonify({'success': True, 'message': 'Login successful', 'redirect': redirect_url})
-        else:
-            return jsonify({'success': False, 'message': message}), 401
+        try:
+            user = resolve_login_user(conn, username)
+        finally:
+            conn.close()
+
+        # Role is enforced: a valid code for a Patient never opens a Doctor,
+        # Admin or Lab session (and vice versa).
+        if not user or normalize_role(user['role']) != role:
+            auth_logger.info('[AUTH] Login failed: no account for identifier/role (id=%s)', ident)
+            return jsonify({'success': False, 'message': GENERIC_LOGIN_FAILURE}), 401
+
+        is_valid, reason = verify_otp(user['id'], otp)
+        if not is_valid:
+            auth_logger.info('[AUTH] Login failed for user_id=%s: %s', user['id'], reason)
+            return jsonify({'success': False, 'message': GENERIC_LOGIN_FAILURE}), 401
+
+        session.clear()  # prevent session fixation
+        session['user'] = user['username']
+        session['role'] = role
+        session['user_id'] = user['id']
+        session['full_name'] = user['full_name']
+        session['session_version'] = user['session_version'] or 0
+        auth_logger.info('[AUTH] Login successful for user_id=%s role=%s', user['id'], role)
+
+        return jsonify({'success': True, 'message': 'Login successful',
+                        'redirect': ROLE_DASHBOARDS.get(role, '/dashboard')})
     
     return render_template('login.html')
 
 @app.route('/api/auth/send-otp', methods=['POST'])
 def send_login_otp():
-    data = request.get_json()
-    username = data.get('username')
-    role = data.get('role')
+    data = request.get_json(silent=True) or {}
+    username, raw_role, role = _read_credentials(data)
 
-    if not username or not role:
+    if not username or not raw_role:
         return jsonify({
             'success': False,
             'message': 'Username and role are required'
         }), 400
+    if not role:
+        return jsonify({'success': False, 'message': INVALID_ROLE_MESSAGE}), 400
+
+    cfg = _auth_settings()
+    ident = identifier_fingerprint(f'{username}|{role}')
+    # Applied identically whether or not the account exists (no enumeration).
+    allowed, retry = AUTH_LIMITER.check_many([
+        (f'send-ip:{_client_ip()}', cfg['ip_send_limit'], cfg['window']),
+        (f'send-cooldown:{ident}', 1, cfg['cooldown']),
+        (f'send-hour:{ident}', cfg['sends_per_hour'], 3600),
+    ])
+    if not allowed:
+        return _rate_limited(retry, f'Please wait {retry} seconds before requesting another code.')
 
     conn = get_db_connection()
-    user = conn.execute(
-        'SELECT id, email, full_name FROM users WHERE username = ? AND role = ?',
-        (username, role)
-    ).fetchone()
-    conn.close()
+    try:
+        user = resolve_login_user(conn, username)
+    finally:
+        conn.close()
 
-    if not user:
-        return jsonify({
-            'success': False,
-            'message': 'User not found.'
-        }), 404
+    if not user or normalize_role(user['role']) != role:
+        auth_logger.info('[AUTH] OTP requested for unknown identifier/role (id=%s); no email sent', ident)
+        return _generic_otp_response(cfg)
 
-    if not user['email']:
-        return jsonify({
-            'success': False,
-            'message': 'No registered email found for this user.'
-        }), 400
+    if not is_deliverable_email(user['email']):
+        auth_logger.warning('[AUTH] OTP not sent for user_id=%s: registered email is %s. '
+                            'An administrator must correct it (see scripts/db_audit.py).',
+                            user['id'], email_issue(user['email']) or 'not deliverable')
+        return _generic_otp_response(cfg)
 
-    otp_code = create_and_store_otp(
-        user['id'],
-        expiration_minutes=10
-    )
+    # Persistent backstop (survives restarts of the in-memory limiter).
+    if recent_otp_count(user['id'], 60) >= cfg['sends_per_hour']:
+        auth_logger.warning('[AUTH] Hourly OTP limit reached for user_id=%s', user['id'])
+        return _rate_limited(cfg['cooldown'], 'Too many codes requested. Please try again later.')
 
+    expiry = otp_expiry_minutes()
+    otp_code = create_and_store_otp(user['id'], expiration_minutes=expiry)
     if not otp_code:
         return jsonify({
             'success': False,
-            'message': 'Failed to generate OTP.'
-        }), 500
+            'message': 'Could not generate a login code. Please try again later.'
+        }), 503
 
     subject = "Your MediCore AI Login OTP"
 
@@ -159,7 +301,9 @@ def send_login_otp():
         f"Hello {user['full_name']},\n\n"
         f"Your One-Time Password (OTP) for secure login is:\n\n"
         f"    {otp_code}\n\n"
-        f"This code is valid for 10 minutes. Please do not share it with anyone.\n\n"
+        f"This code is valid for {expiry} minutes and can be used only once. "
+        f"Please do not share it with anyone.\n\n"
+        f"If you did not request this code, you can ignore this email.\n\n"
         f"MediCore AI Security Team"
     )
 
@@ -170,67 +314,124 @@ def send_login_otp():
     )
 
     if result.get('success'):
-        return jsonify({
-            'success': True,
-            'message': 'OTP sent successfully'
-        })
+        auth_logger.info('[AUTH] OTP emailed to user_id=%s (%s)', user['id'], mask_email(user['email']))
+        return _generic_otp_response(cfg)
 
+    # The code was never delivered - make sure it can't be used.
+    invalidate_user_otps(user['id'])
+    auth_logger.error('[AUTH] OTP email delivery failed for user_id=%s (%s)',
+                      user['id'], result.get('error_type'))
     return jsonify({
         'success': False,
-        'message': 'Failed to send email. Please try again.'
-    }), 500
+        'message': ('We could not send the verification code right now. Please try again in a few '
+                    'minutes or contact the hospital administrator.'),
+        'resend_after': cfg['cooldown'],
+    }), 503
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
     if request.method == 'POST':
-        data = request.get_json()
-        username = data.get('username')
-        password = data.get('password')
+        data = request.get_json(silent=True) or {}
+        requested_role = normalize_role(data.get('role') or 'Patient')
+        # Self-registration only creates Patient accounts. Previously a user who
+        # picked "Doctor" was silently stored as a Patient (e.g. 'doctorm'),
+        # which then caused "User not found" when logging in as Doctor.
+        if requested_role != 'Patient':
+            return jsonify({'success': False, 'message': (
+                'Doctor accounts cannot be self-registered. Please ask the hospital administrator '
+                'to create your doctor account.')}), 403
+
+        username = normalize_username(data.get('username'))
+        password = data.get('password') if isinstance(data.get('password'), str) else ''
         email = data.get('email')
         role = 'Patient'
-        full_name = data.get('full_name')
-        contact = data.get('contact')
+        full_name = (data.get('full_name') or '').strip() if isinstance(data.get('full_name'), str) else ''
+        contact = (data.get('contact') or '').strip() if isinstance(data.get('contact'), str) else ''
+
+        if not username or not password or not email or not full_name or not contact:
+            return jsonify({'success': False, 'message': 'Please fill in all required fields'}), 400
+        if not is_valid_new_username(username):
+            return jsonify({'success': False, 'message': (
+                'Username must be 3-50 characters: letters, numbers, dot, underscore, hyphen or @')}), 400
+        if len(password) < MIN_PASSWORD_LENGTH:
+            return jsonify({'success': False, 'message':
+                            f'Password must be at least {MIN_PASSWORD_LENGTH} characters'}), 400
+        ok, email_or_reason = validate_email(email)
+        if not ok:
+            return jsonify({'success': False, 'message': 'Please enter a valid email address'}), 400
+        if is_placeholder_email(email_or_reason):
+            return jsonify({'success': False, 'message': (
+                'Please use a real email address you can access - login codes are sent there.')}), 400
+        email = email_or_reason
         
         conn = get_db_connection()
-        
-        existing = conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
-        if existing:
-            conn.close()
+        try:
+            if username_exists(conn, username):
+                return jsonify({'success': False, 'message': 'Username already exists'}), 400
+
+            cursor = conn.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
+                        (username, hash_password(password), email, role, full_name, contact))
+            user_id = cursor.lastrowid
+
+            patient_id_str = f"p{user_id}"
+            conn.execute('''INSERT INTO patients (name, contact, patient_id, user_id) 
+                           VALUES (?, ?, ?, ?)''',
+                        (full_name, contact, patient_id_str, user_id))
+
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
             return jsonify({'success': False, 'message': 'Username already exists'}), 400
-        
-        cursor = conn.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
-                    (username, password, email, role, full_name, contact))
-        user_id = cursor.lastrowid
-        
-        patient_id_str = f"p{user_id}"
-        conn.execute('''INSERT INTO patients (name, contact, patient_id, user_id) 
-                       VALUES (?, ?, ?, ?)''',
-                    (full_name, contact, patient_id_str, user_id))
-        
-        conn.commit()
-        conn.close()
+        finally:
+            conn.close()
         
         return jsonify({'success': True, 'message': 'Registration successful'})
     
     return render_template('signup.html')
 
+
+def _validate_staff_payload(data):
+    """Common validation for admin-created Doctor / Lab accounts."""
+    username = normalize_username(data.get('username'))
+    password = data.get('password') if isinstance(data.get('password'), str) else ''
+    full_name = (data.get('full_name') or '').strip() if isinstance(data.get('full_name'), str) else ''
+    if not username or not password or not full_name or not data.get('email'):
+        raise AccountError('Please fill in all required fields')
+    if not is_valid_new_username(username):
+        raise AccountError('Username must be 3-50 characters: letters, numbers, dot, underscore, hyphen or @')
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise AccountError(f'Password must be at least {MIN_PASSWORD_LENGTH} characters')
+    ok, email = validate_email(data.get('email'))
+    if not ok:
+        raise AccountError(f'Invalid email address: {email}')
+    if is_placeholder_email(email):
+        raise AccountError('Placeholder email domains cannot receive login codes; please use a real address')
+    return username, password, email, full_name
+
+
 @app.route('/api/admin/create-doctor', methods=['POST'])
 @login_required
 @role_required('Administrator')
 def create_doctor_account():
-    data = request.get_json()
-    username = data.get('username')
-    password = data.get('password')
-    email = data.get('email')
-    full_name = data.get('full_name')
+    data = request.get_json(silent=True) or {}
+    try:
+        username, password, email, full_name = _validate_staff_payload(data)
+    except AccountError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
     department = data.get('department')
     license_number = data.get('license_number')
     specialization = data.get('specialization')
+    if not department:
+        return jsonify({'success': False, 'message': 'Department is required'}), 400
     
     conn = get_db_connection()
     try:
+        if username_exists(conn, username):
+            return jsonify({'success': False, 'message': 'Username already exists'}), 400
+        if email_in_use(conn, email, exclude_user_id=-1):
+            return jsonify({'success': False, 'message': 'Another account already uses this email address'}), 400
         cursor = conn.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
-                    (username, password, email, 'Doctor', full_name, 'Unknown'))
+                    (username, hash_password(password), email, 'Doctor', full_name, 'Unknown'))
         user_id = cursor.lastrowid
         
         conn.execute('''INSERT INTO doctors (name, department, email, schedule, user_id, license_number, specialization) 
@@ -239,8 +440,13 @@ def create_doctor_account():
         
         conn.commit()
         return jsonify({'success': True, 'message': 'Doctor account created successfully'})
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return jsonify({'success': False, 'message': 'Username already exists'}), 400
     except Exception as e:
-        return jsonify({'success': False, 'message': str(e)}), 500
+        conn.rollback()
+        auth_logger.error('[ADMIN] create-doctor failed: %s', type(e).__name__)
+        return jsonify({'success': False, 'message': 'Could not create doctor account'}), 500
     finally:
         conn.close()
 
@@ -285,22 +491,74 @@ def lab_dashboard():
 @login_required
 @role_required('Administrator')
 def create_lab_account():
-    data = request.get_json()
-    username = data.get('username')
-    password = data.get('password')
-    email = data.get('email')
-    full_name = data.get('full_name')
+    data = request.get_json(silent=True) or {}
+    try:
+        username, password, email, full_name = _validate_staff_payload(data)
+    except AccountError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
     
     conn = get_db_connection()
     try:
-        cursor = conn.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
-                    (username, password, email, 'Lab', full_name, 'Unknown'))
+        if username_exists(conn, username):
+            return jsonify({'success': False, 'message': 'Username already exists'}), 400
+        if email_in_use(conn, email, exclude_user_id=-1):
+            return jsonify({'success': False, 'message': 'Another account already uses this email address'}), 400
+        conn.execute('INSERT INTO users (username, password, email, role, full_name, contact) VALUES (?, ?, ?, ?, ?, ?)',
+                    (username, hash_password(password), email, 'Lab', full_name, 'Unknown'))
         conn.commit()
         return jsonify({'success': True, 'message': 'Lab account created successfully'})
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return jsonify({'success': False, 'message': 'Username already exists'}), 400
     except Exception as e:
-        return jsonify({'success': False, 'message': str(e)}), 500
+        conn.rollback()
+        auth_logger.error('[ADMIN] create-lab failed: %s', type(e).__name__)
+        return jsonify({'success': False, 'message': 'Could not create lab account'}), 500
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Admin: e-mail address corrections (doctor/patient/lab accounts)
+# ---------------------------------------------------------------------------
+@app.route('/api/admin/email-issues', methods=['GET'])
+@login_required
+@role_required('Administrator')
+def admin_email_issues():
+    conn = get_db_connection()
+    try:
+        return jsonify(list_email_issues(conn))
+    finally:
+        conn.close()
+
+
+@app.route('/api/admin/users/<int:user_id>/email', methods=['POST'])
+@login_required
+@role_required('Administrator')
+def admin_update_user_email(user_id):
+    data = request.get_json(silent=True) or {}
+    new_email = data.get('email')
+    if not isinstance(new_email, str) or not new_email.strip():
+        return jsonify({'success': False, 'message': 'Email is required'}), 400
+    conn = get_db_connection()
+    try:
+        result = change_user_email(
+            conn, user_id, new_email, actor=f"admin:{session.get('user_id')}",
+            forbid_roles=('Administrator',),  # admin transfers use the verified CLI procedure
+        )
+        conn.commit()
+    except AccountError as e:
+        conn.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except sqlite3.Error as e:
+        conn.rollback()
+        auth_logger.error('[ADMIN] email update failed: %s', type(e).__name__)
+        return jsonify({'success': False, 'message': 'Could not update email address'}), 500
+    finally:
+        conn.close()
+    auth_logger.info('[ADMIN] user_id=%s email updated by admin user_id=%s (%s -> %s)',
+                     user_id, session.get('user_id'), result['old_email_masked'], mask_email(result['new_email']))
+    return jsonify({'success': True, 'message': 'Email address updated. The user must sign in again.'})
 
 @app.route('/appointment')
 @login_required
@@ -738,6 +996,7 @@ def update_test():
 
 @app.route('/api/diagnostics/upload', methods=['POST'])
 @login_required
+@role_required('Lab', 'Doctor', 'Administrator')
 def upload_report_api():
     data = request.get_json()
     result = upload_test_report(
@@ -805,6 +1064,17 @@ def update_lab_test_status(test_id):
 @app.route('/api/diagnostics/report/<int:test_id>', methods=['GET'])
 @login_required
 def get_report(test_id):
+    if session.get('role') == 'Patient':
+        # Patients may only open their own reports.
+        conn = get_db_connection()
+        try:
+            owned = conn.execute(
+                '''SELECT 1 FROM lab_tests t JOIN patients p ON t.patient_id = p.id
+                   WHERE t.id = ? AND p.user_id = ?''', (test_id, session.get('user_id'))).fetchone()
+        finally:
+            conn.close()
+        if not owned:
+            return jsonify({'error': 'Report not found'}), 404
     report = generate_report(test_id)
     if report:
         return jsonify(report)
@@ -1356,7 +1626,7 @@ def chat():
 
         return jsonify({'success': True, 'response': str(result)})
 
-    except Exception as e:
+    except Exception:
         logging.exception("Chat error")
         return jsonify({
             'success': False,
@@ -1448,10 +1718,11 @@ def approve_leave():
 
 
 if __name__ == '__main__':
-    if not os.path.exists('database/hospital.db'):
-        initialize_database()
-        seed_sample_data()
-        print("Database initialized with sample data")
-
+    # Database creation / migration already ran in bootstrap_database() above,
+    # using an absolute path, so the working directory no longer matters.
+    debug = _env_bool('FLASK_DEBUG', False)
+    app.debug = debug  # set before init_scheduler so the reloader doesn't start it twice
     init_scheduler(app)
-    app.run(debug=True, port=5000)
+    app.run(debug=debug,
+            host=os.getenv('FLASK_RUN_HOST', '127.0.0.1'),
+            port=_env_int('PORT', _env_int('FLASK_RUN_PORT', 5000)))

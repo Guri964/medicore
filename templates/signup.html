@@ -329,6 +329,7 @@
                 selectedCard.style.borderColor = '#14b8a6';
                 selectedCard.style.backgroundColor = '#f0fdfa';
                 doctorFields.classList.remove('show');
+                document.getElementById('errorMessage').classList.add('hidden');
                 document.getElementById('department').removeAttribute('required');
                 document.getElementById('specialization').removeAttribute('required');
                 document.getElementById('licenseNumber').removeAttribute('required');
@@ -336,6 +337,11 @@
                 selectedCard.style.borderColor = '#3b82f6';
                 selectedCard.style.backgroundColor = '#eff6ff';
                 doctorFields.classList.add('show');
+                // Doctor accounts are created by the hospital administrator (the server refuses
+                // self-registration as Doctor); tell the user up front instead of after submitting.
+                const notice = document.getElementById('errorMessage');
+                notice.textContent = 'Doctor accounts are created by the hospital administrator. Please ask your administrator to create your account, or choose Patient to register as a patient.';
+                notice.classList.remove('hidden');
                 document.getElementById('department').setAttribute('required', 'required');
                 document.getElementById('specialization').setAttribute('required', 'required');
                 document.getElementById('licenseNumber').setAttribute('required', 'required');

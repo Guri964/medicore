@@ -171,6 +171,34 @@
             </div>
         </div>
 
+        <!-- Accounts needing a valid email (OTP login requires a real address) -->
+        <div class="card p-6 mb-8 fade-in" style="animation-delay: 0.3s;">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-amber-700">Accounts Needing Email Correction</h3>
+                <span class="bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-xs font-bold"
+                    id="emailIssueCount">0</span>
+            </div>
+            <p class="text-sm text-gray-500 mb-4">These accounts cannot receive login codes until a real, verified
+                email address is entered. Administrator addresses are changed with the verified transfer procedure
+                (see howtorun.txt).</p>
+            <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-gray-200">
+                            <th class="py-3 px-4 font-semibold text-gray-600">User</th>
+                            <th class="py-3 px-4 font-semibold text-gray-600">Role</th>
+                            <th class="py-3 px-4 font-semibold text-gray-600">Current Email</th>
+                            <th class="py-3 px-4 font-semibold text-gray-600">Issue</th>
+                            <th class="py-3 px-4 font-semibold text-gray-600">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="emailIssuesList">
+                        <tr><td colspan="5" class="text-center py-6 text-gray-500">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- Detailed Sections -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 fade-in" style="animation-delay: 0.2s;">
             <!-- Low Stock Alerts -->
@@ -546,6 +574,69 @@ async function updateLeaveStatus(leaveId, status) {
             }
         }
 
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        async function loadEmailIssues() {
+            const list = document.getElementById('emailIssuesList');
+            try {
+                const res = await fetch('/api/admin/email-issues');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const issues = await res.json();
+                document.getElementById('emailIssueCount').innerText = issues.length;
+                if (issues.length === 0) {
+                    list.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-gray-500">All accounts have valid email addresses.</td></tr>';
+                    return;
+                }
+                list.innerHTML = issues.map(u => `
+                    <tr class="border-b border-gray-100">
+                        <td class="py-3 px-4"><p class="font-semibold">${escapeHtml(u.full_name)}</p>
+                            <p class="text-xs text-gray-500">${escapeHtml(u.username)} (ID ${u.id})</p></td>
+                        <td class="py-3 px-4 text-sm">${escapeHtml(u.role)}</td>
+                        <td class="py-3 px-4 text-sm break-all">${escapeHtml(u.email || '—')}</td>
+                        <td class="py-3 px-4 text-xs text-amber-700">${escapeHtml(u.issue !== 'ok' ? u.issue : ('Doctor profile: ' + u.doctor_profile_issue))}</td>
+                        <td class="py-3 px-4">${u.role === 'Administrator'
+                            ? '<span class="text-xs text-gray-400">Use transfer script</span>'
+                            : `<button onclick="updateUserEmail(${u.id})" class="px-3 py-1 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600">Update</button>`}</td>
+                    </tr>`).join('');
+            } catch (error) {
+                list.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-rose-500">Could not load email issues.</td></tr>';
+            }
+        }
+
+        async function updateUserEmail(userId) {
+            const email = prompt('Enter the verified email address for this account:');
+            if (email === null) return;
+            const trimmed = email.trim();
+            if (!trimmed) { alert('Email address is required.'); return; }
+            const confirmEmail = prompt('Re-enter the email address to confirm:');
+            if (confirmEmail === null) return;
+            if (confirmEmail.trim().toLowerCase() !== trimmed.toLowerCase()) {
+                alert('The email addresses do not match.');
+                return;
+            }
+            try {
+                const res = await fetch(`/api/admin/users/${userId}/email`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: trimmed })
+                });
+                let result = {};
+                try { result = await res.json(); } catch (_) { }
+                if (res.ok && result.success) {
+                    alert(result.message || 'Email updated');
+                    loadEmailIssues();
+                } else {
+                    alert('Error: ' + (result.message || ('HTTP ' + res.status)));
+                }
+            } catch (error) {
+                alert('Network error. Please try again.');
+            }
+        }
+
         function openBedModal() { document.getElementById('bedModal').style.display = 'flex'; }
         function closeBedModal() { document.getElementById('bedModal').style.display = 'none'; }
 
@@ -555,6 +646,7 @@ async function updateLeaveStatus(leaveId, status) {
         loadDashboard();
         loadOnlineDoctors();
         loadLeaveRequests();
+        loadEmailIssues();
 
         // Polling for updates
         setInterval(() => {

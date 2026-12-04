@@ -1,3 +1,5 @@
+> **Updated:** the complete setup guide for Windows PowerShell is now in `howtorun.txt` (includes .env, Gmail App Password, database migration, admin e-mail transfer and tests). The steps below still work for a basic start.
+
 Step 1 Install Python version
 
 install Python 3.11.0 only

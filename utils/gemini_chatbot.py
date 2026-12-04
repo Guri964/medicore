@@ -1,7 +1,20 @@
 from groq import Groq
 import os
 
-_client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
+_client = None
+
+
+def _get_client():
+    """Create the Groq client lazily so the app can start (and auth can work)
+    even when GROQ_API_KEY is not configured. AI features then fall back to
+    their existing error handling."""
+    global _client
+    if _client is None:
+        api_key = os.environ.get("GROQ_API_KEY")
+        if not api_key:
+            raise RuntimeError("GROQ_API_KEY environment variable is missing.")
+        _client = Groq(api_key=api_key)
+    return _client
 
 _MODEL = "openai/gpt-oss-120b"
 
@@ -11,7 +24,7 @@ def _chat(prompt: str, max_tokens: int = 1024) -> str:
     Internal helper — sends a single-turn prompt to Groq and returns the
     response text.  Keeps every public function DRY.
     """
-    completion = _client.chat.completions.create(
+    completion = _get_client().chat.completions.create(
         model=_MODEL,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=max_tokens,

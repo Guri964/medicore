@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
 from database.db_setup import get_db_connection
 from utils.email_sender import send_email
+from utils.auth_utils import is_deliverable_email
 
 def check_and_send_reminders():
     print("[SCHEDULER] Running hourly appointment reminder check...")
@@ -33,7 +34,7 @@ def check_and_send_reminders():
             
             if now < appt_dt <= twenty_four_hours_from_now:
                 email_to = appt['email']
-                if not email_to:
+                if not email_to or not is_deliverable_email(email_to):
                     print(f"[SCHEDULER] Skipping appointment {appt['id']} - no valid user email found.")
                     continue
                     

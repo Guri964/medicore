@@ -172,7 +172,7 @@
 
                 <div class="slide-in" style="animation-delay: 0.1s;">
                     <label class="block text-sm font-semibold text-gray-700 mb-2">Username</label>
-                    <input type="text" id="username" required
+                    <input type="text" id="username" required autocomplete="username" maxlength="100"
                         class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
                         placeholder="Enter your username">
                 </div>
@@ -180,10 +180,16 @@
                 <!-- Hidden OTP Field (Replaces Password) -->
                 <div id="otpBlock" class="slide-in hidden" style="animation-delay: 0.2s;">
                     <label class="block text-sm font-semibold text-gray-700 mb-2">Secure OTP</label>
-                    <input type="text" id="otp" maxlength="6"
+                    <input type="text" id="otp" maxlength="6" inputmode="numeric" autocomplete="one-time-code"
                         class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none text-center tracking-widest text-lg font-bold"
                         placeholder="• • • • • •">
                     <p class="text-xs text-gray-500 mt-2">Enter the 6-digit code sent to your registered email.</p>
+                    <div class="flex justify-between items-center mt-2">
+                        <button type="button" id="resendBtn"
+                            class="text-sm font-semibold text-teal-600 hover:text-teal-700 disabled:text-gray-400 disabled:cursor-not-allowed">Resend OTP</button>
+                        <button type="button" id="changeAccountBtn"
+                            class="text-sm text-gray-500 hover:text-gray-700">Use a different account</button>
+                    </div>
                 </div>
 
                 <div id="errorMessage"
@@ -292,93 +298,229 @@
             }
         }
 
+        const SPINNER = '<svg class="animate-spin inline-block w-5 h-5 mr-2 -mt-1" fill="none" viewBox="0 0 24 24">' +
+            '<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>' +
+            '<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>';
+        const VALID_ROLES = ['Patient', 'Doctor', 'Administrator', 'Lab'];
+
         let otpSent = false;
+        let busy = false;              // prevents duplicate submissions
+        let sentUsername = null;       // identity the OTP was requested for
+        let sentRole = null;
+        let cooldownTimer = null;
 
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        const els = {
+            form: document.getElementById('loginForm'),
+            username: document.getElementById('username'),
+            role: document.getElementById('role'),
+            otp: document.getElementById('otp'),
+            otpBlock: document.getElementById('otpBlock'),
+            msg: document.getElementById('errorMessage'),
+            submit: document.getElementById('submitBtn'),
+            resend: document.getElementById('resendBtn'),
+            change: document.getElementById('changeAccountBtn'),
+        };
+
+        function showMessage(text, type = 'error') {
+            els.msg.className = type === 'success'
+                ? 'bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-lg text-sm mb-4'
+                : 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
+            els.msg.textContent = text;
+            els.msg.classList.remove('hidden');
+        }
+
+        function hideMessage() { els.msg.classList.add('hidden'); }
+
+        function setSubmit(label, loading) {
+            els.submit.disabled = loading;
+            els.submit.innerHTML = loading ? SPINNER + label : label;
+        }
+
+        // Safely parse JSON even when the server/proxy returns HTML (e.g. 502).
+        async function postJSON(url, payload) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 30000);
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    signal: controller.signal,
+                    credentials: 'same-origin',
+                });
+                let data = {};
+                try { data = await response.json(); } catch (_) { data = {}; }
+                return { response, data };
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+
+        function networkErrorMessage(error) {
+            if (error && error.name === 'AbortError') return 'The request timed out. Please check your connection and try again.';
+            if (!navigator.onLine) return 'You appear to be offline. Please check your internet connection.';
+            return 'Network error. Please try again.';
+        }
+
+        function startCooldown(seconds) {
+            clearInterval(cooldownTimer);
+            let remaining = Math.max(0, parseInt(seconds, 10) || 0);
+            const tick = () => {
+                if (remaining <= 0) {
+                    clearInterval(cooldownTimer);
+                    els.resend.disabled = false;
+                    els.resend.textContent = 'Resend OTP';
+                    return;
+                }
+                els.resend.disabled = true;
+                els.resend.textContent = `Resend OTP in ${remaining}s`;
+                remaining -= 1;
+            };
+            tick();
+            cooldownTimer = setInterval(tick, 1000);
+        }
+
+        function setRoleCardsLocked(locked) {
+            document.querySelectorAll('.role-card').forEach(card => {
+                card.style.pointerEvents = locked ? 'none' : '';
+                card.style.opacity = locked && !card.classList.contains('selected') ? '0.5' : '';
+            });
+        }
+
+        function enterOtpStep() {
+            otpSent = true;
+            els.otpBlock.classList.remove('hidden');
+            els.username.disabled = true;
+            els.username.classList.add('bg-gray-100');
+            els.otp.setAttribute('required', 'true');
+            setRoleCardsLocked(true);
+            setSubmit('Verify & Sign In', false);
+            els.otp.focus();
+        }
+
+        function resetToStart() {
+            otpSent = false;
+            sentUsername = null;
+            sentRole = null;
+            clearInterval(cooldownTimer);
+            els.otpBlock.classList.add('hidden');
+            els.otp.value = '';
+            els.otp.removeAttribute('required');
+            els.username.disabled = false;
+            els.username.classList.remove('bg-gray-100');
+            els.resend.disabled = false;
+            els.resend.textContent = 'Resend OTP';
+            setRoleCardsLocked(false);
+            setSubmit('Send OTP', false);
+            hideMessage();
+            els.username.focus();
+        }
+
+        async function requestOtp(username, role, isResend) {
+            if (busy) return;
+            busy = true;
+            if (isResend) {
+                els.resend.disabled = true;
+                els.resend.textContent = 'Sending...';
+            } else {
+                setSubmit('Sending...', true);
+            }
+            try {
+                const { response, data } = await postJSON('/api/auth/send-otp', { username, role });
+                if (response.ok && data.success) {
+                    sentUsername = username;
+                    sentRole = role;
+                    if (!otpSent) enterOtpStep();
+                    showMessage(data.message || 'If the details are correct, a code has been sent to your registered email.', 'success');
+                    startCooldown(data.resend_after || 60);
+                } else {
+                    if (response.status === 429) {
+                        showMessage(data.message || 'Too many requests. Please wait and try again.');
+                        if (otpSent) startCooldown(data.retry_after || 60);
+                    } else {
+                        // 400 validation, 503 email delivery failure, etc. - never shown as success.
+                        showMessage(data.message || `Failed to send OTP (error ${response.status}). Please try again.`);
+                        if (otpSent) startCooldown(data.resend_after || 0);
+                    }
+                    if (!otpSent) setSubmit('Send OTP', false);
+                }
+            } catch (error) {
+                showMessage(networkErrorMessage(error));
+                if (!otpSent) setSubmit('Send OTP', false);
+                else startCooldown(0);
+            } finally {
+                busy = false;
+                if (!otpSent) setSubmit('Send OTP', false);
+            }
+        }
+
+        async function verifyOtp() {
+            if (busy) return;
+            const otp = els.otp.value.trim();
+            if (!/^\d{6}$/.test(otp)) {
+                showMessage('Please enter the 6-digit code from your email.');
+                els.otp.focus();
+                return;
+            }
+            busy = true;
+            setSubmit('Verifying...', true);
+            let redirecting = false;
+            try {
+                const { response, data } = await postJSON('/login', { username: sentUsername, role: sentRole, otp });
+                if (response.ok && data.success) {
+                    redirecting = true;
+                    showMessage('Verified. Signing you in...', 'success');
+                    window.location.href = data.redirect || '/dashboard';
+                    return;
+                }
+                if (response.status === 429) {
+                    showMessage(data.message || 'Too many attempts. Please wait and try again.');
+                } else {
+                    showMessage(data.message || 'Invalid or expired OTP');
+                }
+                els.otp.select();
+            } catch (error) {
+                showMessage(networkErrorMessage(error));
+            } finally {
+                busy = false;
+                if (!redirecting) setSubmit('Verify & Sign In', false);
+            }
+        }
+
+        els.form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (busy) return;
 
-            const username = document.getElementById('username').value;
-            const role = document.getElementById('role').value;
-            const errorMessage = document.getElementById('errorMessage');
-            const submitBtn = document.getElementById('submitBtn');
-
-            if (!role) {
-                errorMessage.textContent = 'Please select a role (Patient/Doctor/Admin/Lab)';
-                errorMessage.className = 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
-                errorMessage.classList.remove('hidden');
+            if (otpSent) {
+                await verifyOtp();
                 return;
             }
 
-            errorMessage.classList.add('hidden');
-
-            // STEP 1: REQUEST OTP
-            if (!otpSent) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Sending...';
-
-                try {
-                    const response = await fetch('/api/auth/send-otp', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ username: username, role: role }),
-                    });
-                    const data = await response.json();
-
-                    if (response.ok) {
-                        otpSent = true;
-                        document.getElementById('otpBlock').classList.remove('hidden');
-                        document.getElementById('username').disabled = true;
-                        document.getElementById('username').classList.add('bg-gray-100');
-                        document.getElementById('otp').setAttribute('required', 'true');
-                        submitBtn.innerHTML = 'Verify & Sign In';
-                        
-                        errorMessage.className = 'bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-lg text-sm mb-4';
-                        errorMessage.textContent = 'OTP successfully sent to your registered email.';
-                        errorMessage.classList.remove('hidden');
-                    } else {
-                        errorMessage.className = 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
-                        errorMessage.textContent = data.message || 'Failed to send OTP';
-                        errorMessage.classList.remove('hidden');
-                    }
-                } catch (error) {
-                    errorMessage.className = 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
-                    errorMessage.textContent = 'Network error. Please try again.';
-                    errorMessage.classList.remove('hidden');
-                } finally {
-                    submitBtn.disabled = false;
-                }
-
-            // STEP 2: VERIFY OTP & LOGIN
-            } else {
-                const otp = document.getElementById('otp').value;
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Verifying...';
-
-                try {
-                    const response = await fetch('/login', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ username: username, role: role, otp: otp }),
-                    });
-                    const data = await response.json();
-
-                    if (response.ok) {
-                        window.location.href = data.redirect || '/dashboard';
-                    } else {
-                        errorMessage.className = 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
-                        errorMessage.textContent = data.message || 'Invalid or expired OTP';
-                        errorMessage.classList.remove('hidden');
-                        submitBtn.disabled = false;
-                        submitBtn.innerHTML = 'Verify & Sign In';
-                    }
-                } catch (error) {
-                    errorMessage.className = 'bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm mb-4';
-                    errorMessage.textContent = 'Network error. Please try again.';
-                    errorMessage.classList.remove('hidden');
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = 'Verify & Sign In';
-                }
+            const username = els.username.value.trim();
+            const role = els.role.value;
+            if (!role || !VALID_ROLES.includes(role)) {
+                showMessage('Please select a role (Patient/Doctor/Admin/Lab)');
+                return;
             }
+            if (!username) {
+                showMessage('Please enter your username.');
+                els.username.focus();
+                return;
+            }
+            hideMessage();
+            els.username.value = username;
+            await requestOtp(username, role, false);
+        });
+
+        els.resend.addEventListener('click', () => {
+            if (!otpSent || !sentUsername || els.resend.disabled) return;
+            requestOtp(sentUsername, sentRole, true);
+        });
+
+        els.change.addEventListener('click', resetToStart);
+
+        els.otp.addEventListener('input', () => {
+            els.otp.value = els.otp.value.replace(/\D/g, '').slice(0, 6);
         });
     </script>
 </body>
