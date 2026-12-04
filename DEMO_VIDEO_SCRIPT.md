@@ -1,298 +1,281 @@
-# Demo Video Script — C362 Medicore Fixes
+# Demo Video Script: C362 Medicore (shown entirely in the browser)
 
-**Target length:** about 15 minutes. You can record it as one video or as short clips, one per scene.
-**Format of each scene:** 🖥️ **SHOW** (what is on screen) · 🖱️ **DO** (your actions) · 🎙️ **SAY** (what to speak).
+**Length:** about 12–15 minutes. Record it as one video, or as short clips (one per scene).
+**What's on screen:** only the website and your Gmail inbox. No documents, no code.
 
-Every command and result in this script was tested on a demo database. If you follow the preparation steps, what appears on your screen will match.
+Each scene has three parts:
+- 🖱️ **DO**: what you click or type
+- 👀 **VIEWER SEES**: what appears on screen
+- 🎙️ **SAY**: what you speak
+
+Every message quoted below is the exact text the app shows. All of it was checked on the demo database before writing this script.
 
 ---
 
-## PART A — Preparation (off camera, about 20 minutes)
+## PART A: Preparation (off camera, about 15 minutes)
 
-### A1. Golden rules for the recording
+### A1. Rules
+- **Record on a separate demo database**, never on the client's real `hospital.db`.
+- **All login codes go to your own inbox.** Never send codes to doctors, patients or Manish.
+- **Never show** the `.env` file, the App Password, or the PowerShell window.
 
-| ✅ Do | ❌ Never |
-|---|---|
-| Use a **separate demo database** (`database\demo.db`) | Run the live demo on the client's real `hospital.db` |
-| Use **your own Gmail inbox** for all demo logins | Send codes to doctors, patients, or Manish |
-| Keep `.env` closed | Show `.env`, the App Password, or `FLASK_SECRET_KEY` on screen |
-| Show summaries and counts from the real DB | Scroll through real patient names or e-mails |
-| Say "email is mocked in the automated tests" | Claim the tests sent real e-mails |
-
-### A2. Gmail trick: one inbox for all four roles
-
-Gmail delivers `yourname+anything@gmail.com` to `yourname@gmail.com`, so you can give each demo account its own address and still read every code in a single inbox:
-
-| Demo account | Role | Address to give it |
-|---|---|---|
-| `dr.rajesh1` | Doctor | `yourname+doctor@gmail.com` |
-| `lab_tech` | Lab | `yourname+lab@gmail.com` |
-| `patient1` | Patient | `yourname+patient@gmail.com` |
-| `admin` | Administrator | set **on camera** in Scene 6 → `yourname+admin@gmail.com` |
-
-(Replace `yourname@gmail.com` with your own address. Use an address that is not the sender mailbox in `.env`, so the e-mails look realistic.)
-
-### A3. One-time setup commands (PowerShell, project folder)
-
+### A2. Create the demo database (one command)
+Open PowerShell in the project folder:
 ```powershell
 cd "C:\path\to\medicore"
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt          # app + pytest
-
-# 1) e-mail must really work (your Gmail + App Password are already in .env)
-python scripts\check_email_config.py --send   # expect: RESULT: SUCCESS
-
-# 2) create the DEMO database (the real hospital.db is not touched)
-$env:MEDICORE_DB_PATH = "database\demo.db"
-python -c "from database import db_setup; db_setup.bootstrap_database()"
-
-# 3) give three demo accounts your plus-addresses (type the address twice when asked)
-python scripts\update_user_email.py --db database\demo.db --user-id 3  --yes   # dr.rajesh1 -> yourname+doctor@gmail.com
-python scripts\update_user_email.py --db database\demo.db --user-id 2  --yes   # lab_tech   -> yourname+lab@gmail.com
-python scripts\update_user_email.py --db database\demo.db --user-id 23 --yes   # patient1   -> yourname+patient@gmail.com
-
-# 4) check
-python scripts\list_users.py --db database\demo.db --search yourname
+python scripts\check_email_config.py --send        # must say: RESULT: SUCCESS
+python scripts\prepare_demo_db.py                   # type YOUR e-mail address when asked
 ```
+It prints the demo accounts. Every code goes to your inbox through "plus" addresses: Gmail delivers `you+doctor@gmail.com` to `you@gmail.com`.
 
-Leave the `admin` e-mail as it is. You will change it on camera.
+| Username | Role | Receives code at | Used in |
+|---|---|---|---|
+| `dr.rajesh1` | Doctor | you+doctor@… | Scene 1 |
+| `lab_tech` | Lab | you+lab@… | Scenes 2, 4, 10 |
+| `patient1` | Patient | you+patient@… | Scenes 2, 3, 4, 9, 10 |
+| `admin` | Administrator | you+admin@… | Scenes 2, 6, 7 |
+| `doctorm` | **Patient** (copy of the client's case) | you+doctorm@… | Scene 5 |
+| `dr.priya2` | Doctor with the **broken e-mail** `dr..priya.sharma@hospital.com` | nothing until fixed | Scene 6 |
 
-**Copy of the real database for the read-only scenes** (only if you have the client's `hospital.db`):
+If you want to record again from the start: `python scripts\prepare_demo_db.py --force`
+
+### A3. Start the app on the demo database
 ```powershell
-Copy-Item database\hospital.db "$env:TEMP\medicore-copy.db"
+$env:MEDICORE_DB_PATH = "database\demo.db"; python app.py
 ```
+Minimise this window. It must keep running.
 
-### A4. Screen layout before pressing Record
-
-- **PowerShell window 1 — "Server":**
-  ```powershell
-  $env:MEDICORE_DB_PATH = "database\demo.db"; python app.py
-  ```
-  Keep it visible. Its log lines prove what happens behind the scenes.
-- **PowerShell window 2 — "Commands":** project folder, venv activated. Font size 16 or larger (right-click the title bar → Properties → Font).
-- **Browser tab 1:** `http://127.0.0.1:5000/login`
-- **Browser tab 2:** your Gmail inbox. Turn **off** the inbox preview of other mail if it is private.
-- **VS Code / Notepad:** `CHANGES.md` and `ADMIN_MANAGEMENT_GUIDE.txt` open.
+### A4. Browser setup
+- **Window 1 (normal):** tab 1 `http://127.0.0.1:5000/login`, tab 2 your Gmail inbox.
+- **Window 2 (Incognito, Ctrl+Shift+N):** used when two people must be logged in at once (Scene 6).
+- Zoom the browser to 110–125% (Ctrl +). Hide the bookmarks bar (Ctrl+Shift+B).
 - Turn off Windows notifications (Focus Assist). Close WhatsApp and Slack.
-- Recorder: OBS Studio, or Windows `Win + Alt + R` (Xbox Game Bar), or Loom.
+- In Gmail, search `MediCore` so only demo e-mails are visible.
+- Recorder: OBS Studio, Loom, or Windows `Win + Alt + R`.
+
+> ⏱️ **60-second rule:** each account can request a new code only once every 60 seconds. If the page says *"Please wait N seconds before requesting another code."*, wait, or pause the recording and cut the wait later.
 
 ---
 
-## PART B — The video, scene by scene
+## PART B: The video
 
-### Scene 0 — Introduction (≈ 30 s)
-🖥️ **SHOW** Login page of the app.
+### Scene 0: Introduction (≈ 30 s)
+👀 **VIEWER SEES** The login page.
 🎙️ **SAY**
-> "Hello, this video shows the fixes done in C362 Medicore. I'll show the login and OTP problem being fixed for all four roles. Then the security improvements, the database checks, and how you can change the administrator e-mail yourselves. Finally, the automated tests. The design and all existing modules are unchanged. Everything was fixed inside the existing project."
+> "Hello. In this video I'll show you, directly in the application, the fixes we made in C362 Medicore. We'll cover the OTP login for all four roles, the security improvements, the doctor e-mail correction, the 'doctorm' account, and sign-up. Then I'll show that all existing modules still work. The design is the same as before; we fixed the existing project without rebuilding it."
 
 ---
 
-### Scene 1 — What was wrong (≈ 1 min)
-🖥️ **SHOW** `CHANGES.md` → section **"1. Root-cause analysis"** table.
-🖱️ **DO** Scroll slowly through the first three rows.
+### Scene 1: The OTP "User not found" problem is fixed (≈ 2 min)
+🖱️ **DO** Click the **Doctor** card. In the username box type `  DR.Rajesh1  ` (spaces before and after, mixed capitals). Click **Send OTP** quickly two or three times.
+
+👀 **VIEWER SEES**
+- The button shows a spinner and only one request is made.
+- Green message: *"If the username and role match an account with a valid registered email address, a 6-digit code has been sent to it. The code expires in 10 minutes."*
+- The OTP box appears, with **"Resend OTP in 60s"** counting down.
+
 🎙️ **SAY**
-> "First, the root cause. The Send OTP request was reaching the server — the 404 was the application's own 'User not found' message. The lookup required the username and role to match exactly. So 'Admin' with a capital A, or a username with an extra space, failed.
+> "Before the fix, Send OTP returned 'User not found' whenever the username wasn't typed exactly as stored: a capital letter, or a space at the start or end. I'm typing it with mixed capitals and spaces on purpose. Notice the loading spinner, and even if I click several times, only one code is sent."
+
+🖱️ **DO** Switch to the Gmail tab and open **"Your MediCore AI Login OTP"**. Go back and type the 6 digits. Click **Verify**.
+
+👀 **VIEWER SEES** *"Verified. Signing you in..."*, then the **Doctor dashboard**.
+
+🎙️ **SAY**
+> "The code arrives by real e-mail. It is valid for 10 minutes and works only once. And we're in the Doctor dashboard."
+
+🖱️ **DO** Click **Logout**.
+
+---
+
+### Scene 2: Every role logs in (≈ 2 min)
+🖱️ **DO** Repeat the login three times, faster:
+1. **Lab** card, username `LAB_TECH`, then the Lab dashboard. Logout.
+2. **Patient** card, username `Patient1`, then the Patient dashboard. Logout.
+3. **Admin** card, username `ADMIN`, then the Admin dashboard. *Stay logged in.*
+
+🎙️ **SAY**
+> "The same works for the Lab role in capital letters… the Patient role… and the Administrator. All four roles now log in correctly, however the username is typed."
+
+🖱️ **DO** Click **Logout**.
+
+---
+
+### Scene 3: Clear messages on the login page (≈ 2 min)
+🖱️ **DO** and 👀 **VIEWER SEES**, one step at a time:
+
+| You do | Message on screen |
+|---|---|
+| Click **Send OTP** with no card selected | *"Please select a role (Patient/Doctor/Admin/Lab)"* |
+| Select **Patient**, leave the username empty, click **Send OTP** | *"Please enter your username."* |
+| Type `patient1`, click **Send OTP**, then type `12ab` in the code box and click **Verify** | *"Please enter the 6-digit code from your email."* |
+| Type `111111` and click **Verify** | *"Invalid or expired code. Please check the code or request a new one."* |
+| Point at the greyed **Resend OTP in …s** link. When it turns active, click it | New code in Gmail; the countdown restarts |
+| Log in with the **new** code, then Logout | Patient dashboard |
+
+🎙️ **SAY**
+> "The login page now explains every problem clearly: no role selected, empty username, a code that isn't six digits, or a wrong code. After five wrong codes, the code is cancelled to stop guessing. Resend becomes available after 60 seconds, and a new code cancels the old one."
+
+---
+
+### Scene 4: Wrong role and unauthorised access are blocked (≈ 1.5 min)
+🖱️ **DO** Click the **Doctor** card, type `patient1`, click **Send OTP**. Show Gmail: **no new e-mail arrives**.
+🎙️ **SAY**
+> "Here a patient tries to log in with the Doctor card. The page shows the same neutral message, but no code is sent. Nobody can enter with the wrong role. We deliberately don't say 'user not found', so outsiders can't find out which usernames exist."
+
+🖱️ **DO** Click **Use a different account**. Log in as **Lab** `lab_tech`. In the address bar, change the URL to `http://127.0.0.1:5000/admin-dashboard` and press Enter.
+👀 **VIEWER SEES** `{"message":"Access denied","success":false}`
+🎙️ **SAY**
+> "Even if a logged-in lab user (or any non-admin) types the admin address directly, access is denied."
+
+🖱️ **DO** Logout. Type `http://127.0.0.1:5000/doctor-dashboard` in the address bar.
+👀 **VIEWER SEES** You are sent back to the login page.
+🎙️ **SAY**
+> "And when nobody is logged in, every dashboard sends you back to the login page."
+
+---
+
+### Scene 5: The "doctorm" account (≈ 2 min)
+🖱️ **DO** Click the **Doctor** card, type `doctorm`, click **Send OTP**. Show Gmail: no e-mail.
+🎙️ **SAY**
+> "This is the 'doctorm' case you reported. With the Doctor card, no code arrives."
+
+🖱️ **DO** Click **Use a different account**, then the **Patient** card, then `doctorm`, then Send OTP. Use the code from Gmail. The **Patient dashboard** opens. Logout.
+🎙️ **SAY**
+> "With the Patient card it works. The account is stored as a Patient. The cause was in the old sign-up page: it offered a Doctor option, but silently saved every new account as a Patient. We have *not* changed this account's role automatically. That needs your confirmation first, and then it's a single command."
+
+🖱️ **DO** Open `http://127.0.0.1:5000/signup` and click the **Doctor** card.
+👀 **VIEWER SEES** Red notice: *"Doctor accounts are created by the hospital administrator. Please ask your administrator to create your account, or choose Patient to register as a patient."*
+🎙️ **SAY**
+> "Now the sign-up page tells doctors clearly that their account is created by the administrator. This can't happen again. I'll show the administrator creating a doctor in a moment."
+
+---
+
+### Scene 6: Fixing invalid doctor e-mails from the admin dashboard (≈ 3 min)
+🖱️ **DO** Go to `/login`. Click the **Doctor** card, type `dr.priya2`, click **Send OTP**. Show Gmail: nothing arrives.
+🎙️ **SAY**
+> "Dr. Priya's account has the broken address 'dr..priya.sharma@hospital.com', with two dots. Addresses like that can't receive e-mail, so she can't log in."
+
+🖱️ **DO** Click **Use a different account**. Log in as **Admin** `admin` and scroll to the card **"Accounts Needing Email Correction"**.
+👀 **VIEWER SEES** A table with a count badge. Find **Dr. Priya Sharma (dr.priya2)** and the issue text *"malformed (consecutive dots in local part)"*.
+🎙️ **SAY**
+> "The admin dashboard now lists every account whose e-mail is broken or a dummy address, with the reason."
+
+🖱️ **DO** Click **Update** next to Dr. Priya Sharma and try these addresses. Each one is entered twice in the pop-ups:
+
+| Type | Alert shown |
+|---|---|
+| `priya..sharma@gmail.com` | *"Error: Invalid email address: consecutive dots in local part"* |
+| `priya@hospital.com` | *"Error: Placeholder/reserved email domains cannot receive login codes; please provide a real address"* |
+| your **+doctor** address (already used by Dr. Rajesh) | *"Error: Another account already uses this email address"* |
+| your **+priya** address, e.g. `you+priya@gmail.com` | *"Email address updated. The user must sign in again."* The row disappears and the counter goes down by one. |
+
+🎙️ **SAY**
+> "The system rejects invalid addresses, dummy domains and addresses that belong to someone else. The administrator should enter only the address the doctor has confirmed; we never guess or invent e-mails. Now the correct address is saved."
+
+🖱️ **DO** In the **Incognito window**, open `/login`. Click the **Doctor** card, type `dr.priya2`, click **Send OTP**, enter the code from Gmail, and the Doctor dashboard opens.
+🎙️ **SAY**
+> "And now Dr. Priya receives her code and can log in."
+
+> ⏱️ If you see *"Please wait N seconds…"*, it's the 60-second rule from her first attempt. Just wait.
+
+---
+
+### Scene 7: The administrator creates a doctor account (≈ 1.5 min)
+🖱️ **DO** Back in the normal window (Admin), click **+ Add Doctor**. Fill in:
+- Full Name: `Dr. Demo Mehta`
+- Department and Specialization: `Cardiology`
+- Username: `dr.mehta`
+- Password: `Demo@1234`
+- License: `IMC-0001`
+- Email: first `mehta..demo@gmail.com`, then click **Create Account**.
+
+👀 **VIEWER SEES** *"Error: Invalid email address: consecutive dots in local part"*
+
+🖱️ **DO** Change the e-mail to your **+mehta** address and click **Create Account**.
+👀 **VIEWER SEES** *"Doctor Created Successfully"*
+
+🖱️ **DO** In the Incognito window, click **Logout**. Then click the **Doctor** card, type `Dr.Mehta`, Send OTP, enter the code, and the Doctor dashboard opens.
+
+🎙️ **SAY**
+> "This is the correct way to add doctors. The administrator creates the account with a valid e-mail. Passwords are now stored securely encrypted, never as plain text. The new doctor logs in straight away with the Doctor card."
+
+---
+
+### Scene 8: Patient sign-up with proper validation (≈ 1.5 min)
+🖱️ **DO** Open `/signup` and click **Patient**. Fill in: name `Riya Demo`, username `riya_demo`, contact `9876543210`, password and confirm password `Demo@1234`. Try these e-mails/usernames and click **Create Account** after each:
+
+| Change | Message |
+|---|---|
+| E-mail `riya..demo@gmail.com` | *"Please enter a valid email address"* |
+| E-mail `riya@email.com` | *"Please use a real email address you can access - login codes are sent there."* |
+| Username `PATIENT1` (exists as patient1) | *"Username already exists"* |
+| Username `riya_demo`, e-mail your **+riya** address | *"Account created successfully! Redirecting to login..."* |
+
+🖱️ **DO** On the login page: click **Patient**, type ` Riya_Demo `, enter the code, and the Patient dashboard opens.
+
+🎙️ **SAY**
+> "Sign-up now checks the e-mail properly, rejects dummy addresses, and treats usernames case-insensitively, so 'PATIENT1' and 'patient1' can't both exist. The new patient logs in immediately."
+
+---
+
+### Scene 9: Errors are reported honestly (≈ 1 min)
+🖱️ **DO** Logout. On the login page, select **Patient** and type `patient1`. *Now (off camera) stop the server: click the PowerShell window and press Ctrl+C.* Back in the browser, click **Send OTP**.
+👀 **VIEWER SEES** *"Network error. Please try again."* The button becomes clickable again.
+🎙️ **SAY**
+> "If the server or the internet connection is down, the page now shows an error. Before, failures could look like success. The same applies to e-mail problems: if the code can't be sent, the page says *'We could not send the verification code right now'* instead of pretending it was sent."
+
+🖱️ **DO (off camera)** Start the server again with the A3 command.
+
+---
+
+### Scene 10: Existing modules still work (≈ 1.5 min)
+🖱️ **DO** Quick tour:
+- **Patient** `patient1`: book an appointment, and it appears in the list.
+- **Doctor** `dr.rajesh1`: the dashboard with appointments.
+- **Lab** `lab_tech`: the test list.
+- **Admin**: inventory, beds, leave requests.
+
+🎙️ **SAY**
+> "All the existing features (appointments, the doctor and lab modules, inventory, beds and leave approvals) work as before. We fixed the problems without removing or redesigning anything."
+
+---
+
+### Scene 11: Closing (≈ 45 s)
+👀 **VIEWER SEES** The Admin dashboard or the login page.
+🎙️ **SAY**
+> "To summarise:
+> - Login works for all roles.
+> - Codes are secure, with expiry, single use and attempt limits.
+> - Broken doctor e-mails can be fixed from the admin dashboard.
+> - Sign-up is validated.
+> - Every error is shown clearly.
 >
-> Second, the 'doctorm' case. The old sign-up page showed a Doctor option, but the backend silently saved every new account as Patient. So that user is stored as a Patient, and the Doctor login could never find him.
->
-> Third, doctor e-mails like 'dr..rajesh.kumar' — with two dots — came from a bug in the sample-data code. Those addresses are invalid and cannot receive e-mail."
-
----
-
-### Scene 2 — Login works for all roles, any capitalisation (≈ 3 min)
-
-**2a. Doctor, with messy input**
-🖱️ **DO** Click the **Doctor** card → type `  DR.Rajesh1  ` (spaces before and after, mixed case) → **Send OTP**.
-🖥️ **SHOW** Spinner on the button → green message → OTP box appears → "Resend OTP" countdown.
-🎙️ **SAY**
-> "I'm logging in as a doctor. I'll deliberately type the username in mixed capitals with spaces around it — exactly what used to give 'User not found'. Notice the loading spinner, and the button cannot be clicked twice."
-
-🖱️ **DO** Switch to Gmail → open **"Your MediCore AI Login OTP"** → read the 6-digit code → back to the app, type it → **Verify**.
-🎙️ **SAY**
-> "The code arrived in the inbox through real Gmail SMTP. It is valid for ten minutes and can be used only once." *(after verify)* "And we're on the Doctor dashboard."
-
-🖱️ **DO** Point at the **Server** window.
-🎙️ **SAY**
-> "In the server log you can see 'OTP emailed' and 'Login successful'. The e-mail address is masked and the code itself is never written to the log."
-
-🖱️ **DO** Logout.
-
-**2b. Lab and Patient (faster)**
-🖱️ **DO** Lab card → `LAB_TECH` → code → Lab dashboard → logout. Patient card → `Patient1` → code → Patient dashboard → logout.
-🎙️ **SAY**
-> "Same for the Lab role, in capitals… and the Patient role. All four dashboards open normally — I'll show the Administrator after changing its e-mail, later in the video."
-
----
-
-### Scene 3 — Security behaviour (≈ 2.5 min)
-
-**3a. Wrong role card**
-🖱️ **DO** Click **Doctor** card → type `patient1` → **Send OTP**. Show Gmail: **no new e-mail**. Point at the server log line `OTP requested for unknown identifier/role … no email sent`.
-🎙️ **SAY**
-> "Now a patient tries the Doctor card. The page shows the same neutral message as always, but no e-mail is sent and nobody can log in with the wrong role. We deliberately don't say 'user not found', so an outsider cannot discover which usernames exist. The real reason is in the server log for the administrator."
-
-**3b. Wrong code**
-> ⏱️ Tip: an account can get a new code only once every 60 seconds. If you see "Please wait N seconds…", just wait a moment, or pause the recording and cut the wait later.
-
-🖱️ **DO** Patient card → `patient1` → Send OTP → type `111111` → Verify.
-🖥️ **SHOW** Red message *"Invalid or expired code…"*.
-🎙️ **SAY**
-> "A wrong code is rejected. After five wrong attempts the code is cancelled completely, which stops guessing attacks. There are also limits per account and per network address."
-
-**3c. Resend cooldown**
-🖱️ **DO** Point at the greyed **"Resend OTP in 5xs"** countdown button. Wait until it becomes active → click it → show the new e-mail.
-🎙️ **SAY**
-> "Resend is available after 60 seconds. When a new code is sent, the previous code stops working."
-
-**3d. Code reuse (optional)**
-🖱️ **DO** Log in with the new code → logout → go back, try the same code again → rejected.
-🎙️ **SAY**
-> "And a code that was already used cannot be used a second time."
-
----
-
-### Scene 4 — Doctor self-signup (≈ 45 s)
-🖱️ **DO** Open `/signup` → click the **Doctor** card.
-🖥️ **SHOW** The notice: *"Doctor accounts are created by the hospital administrator…"*
-🎙️ **SAY**
-> "This is what caused the 'doctorm' problem. Now, when someone selects Doctor on the sign-up page, they're told clearly that doctor accounts are created by the administrator. If the form is submitted anyway, the server refuses instead of silently creating a patient. We have **not** changed doctorm's role automatically. That needs your confirmation, and it's in the client checklist."
-
----
-
-### Scene 5 — E-mail failure is reported honestly (optional, ≈ 1 min)
-🖱️ **DO (off camera)** In `.env`, change one letter of `SENDER_PASSWORD` → restart the server.
-🖱️ **DO (on camera)** Patient card → `patient1` → Send OTP.
-🖥️ **SHOW** Red message *"We could not send the verification code right now…"*. Server log: `[EMAIL ERROR] SMTPAuthenticationError: …` (no password shown).
-🎙️ **SAY**
-> "If e-mail sending fails — for example a wrong App Password — the page now shows an error instead of claiming the code was sent. The log shows the exact reason, without revealing any password or code. The unsent code is cancelled."
-
-🖱️ **DO (off camera)** Fix `.env` again → restart the server. **Do not show `.env`.**
-
----
-
-### Scene 6 — Administrator e-mail handover by the hospital itself (≈ 2.5 min)
-🖥️ **SHOW** `ADMIN_MANAGEMENT_GUIDE.txt` → table of contents (Parts 1–8).
-🎙️ **SAY**
-> "The administrator account currently receives codes at Manish's address. You can hand it over yourselves at any time, using this guide. No developer is needed and no code changes. I'll do it on the demo database now."
-
-🖱️ **DO** In the **Commands** window:
-```powershell
-python scripts\list_users.py --db database\demo.db --role Administrator
-python scripts\transfer_admin_email.py --db database\demo.db --authorized-by "Demo - admin handover - <today's date>"
-```
-- Type `yourname+admin@gmail.com` twice.
-- Open Gmail → e-mail **"MediCore AI - confirm administrator e-mail transfer"** → type the code.
-- Type `TRANSFER`.
-
-🖥️ **SHOW** Output: `Address verified.` … `Backup created` … `user id preserved : 1` … `sessions revoked : yes`.
-🎙️ **SAY**
-> "The script shows which account it will change, asks for the new address twice, and e-mails a confirmation code to the **new** address. That proves the new owner really receives mail before anything changes, so you can never lock yourselves out. It takes a backup automatically, keeps the same user ID and all records, cancels old codes, and signs out every existing admin session. The change is recorded in an audit log."
-
-🖱️ **DO** Browser → **Admin** card → `admin` → code arrives at `+admin` → Admin dashboard opens.
-🎙️ **SAY**
-> "Now the admin login code goes to the new address, and the Admin dashboard opens. The previous address no longer receives anything for this account."
-
-**Optional, 30 s — add a second admin safely**
-```powershell
-python scripts\set_user_role.py --db database\demo.db --user-id 1 --role Patient --authorized-by "demo"
-```
-🖥️ **SHOW** `ERROR: Refusing to remove the last administrator…`
-🎙️ **SAY**
-> "The tools also protect you from mistakes. For example, you cannot remove the last administrator, and you cannot make someone admin if their e-mail can't receive codes. All of this is in the guide, with example outputs."
-
----
-
-### Scene 7 — Fix invalid staff e-mails from the dashboard (≈ 1 min)
-🖥️ **SHOW** Admin dashboard → scroll to the **"Accounts Needing Email Correction"** card.
-🎙️ **SAY**
-> "The admin dashboard now lists every account whose e-mail is malformed or a placeholder — like the 'dr..rajesh.kumar' addresses. Those users can't receive codes until a real address is entered."
-
-🖱️ **DO** Click **Update** on one demo doctor (e.g. `dr.priya2`) → enter `yourname+priya@gmail.com` in both pop-ups → click OK on the "Email updated" message → the row disappears from the list.
-🎙️ **SAY**
-> "The administrator enters the address confirmed by the doctor. The system checks the format and duplicates, and updates the doctor profile too. Please only enter addresses the person has confirmed — we never guess or invent e-mails."
-
----
-
-### Scene 8 — Database checks on the real data (read-only) (≈ 1.5 min)
-*Skip this scene if you don't have the client's `hospital.db`. Instead, show `docs\SAMPLE_DB_AUDIT_SIMULATED.md` and say it is a simulated sample.*
-
-🖱️ **DO**
-```powershell
-python scripts\db_audit.py --db "$env:TEMP\medicore-copy.db" --expected-users 45
-```
-🖥️ **SHOW** Terminal summary only: `users: 45`, `expected_users_match: True`, `role_findings`, `malformed_emails`, `plaintext_passwords`, `integrity: ok`. *Do not open the report file on camera — it contains personal data.*
-🎙️ **SAY**
-> "This audit is read-only — it never changes the database. It confirms the user count, flags role inconsistencies like doctorm for your confirmation, lists invalid e-mails, counts passwords still stored in plain text, and runs an integrity check. The full report is saved privately in the reports folder for you to review."
-
-🖱️ **DO** Password hashing, on the **copy**:
-```powershell
-python scripts\migrate_passwords.py --db "$env:TEMP\medicore-copy.db"           # dry run
-python scripts\migrate_passwords.py --db "$env:TEMP\medicore-copy.db" --apply
-python scripts\migrate_passwords.py --db "$env:TEMP\medicore-copy.db"           # check again
-```
-🖥️ **SHOW** `plaintext: 45` → `Backup created…` → `already hashed: 45 | plaintext: 0`.
-🎙️ **SAY**
-> "Passwords were stored in plain text. This migration converts them into secure hashes, after taking a backup. New accounts are always hashed now. I ran it on a copy; on your server you run the same command once. The steps are in howtorun.txt."
-
-🖱️ **DO (after recording)** `Remove-Item "$env:TEMP\medicore-copy.db*"`; also delete its `backups` folder in `%TEMP%`.
-
----
-
-### Scene 9 — Automated tests (≈ 1 min)
-🖱️ **DO**
-```powershell
-python -m pytest -v
-```
-🖥️ **SHOW** The test names scrolling, then **`139 passed`**.
-🎙️ **SAY**
-> "Finally, the automated test suite: 139 tests covering:
-> - login for all four roles, capital letters and spaces, wrong roles and unknown users;
-> - wrong, expired and reused codes, resend and rate limits;
-> - e-mail failures, the admin e-mail change, password hashing, database migrations;
-> - all the existing dashboards and modules.
->
-> The tests use a temporary database and simulated e-mail, so they never touch real data or send real mail. Real e-mail delivery is what you just saw live in this video."
-
----
-
-### Scene 10 — Documents and closing (≈ 45 s)
-🖥️ **SHOW** File explorer with: `howtorun.txt`, `ADMIN_MANAGEMENT_GUIDE.txt`, `CLIENT_ACTION_CHECKLIST.md`, `CHANGES.md`, `TEST_REPORT.md`, `.env.example`.
-🎙️ **SAY**
-> "Everything is documented:
-> - **howtorun.txt** has the Windows setup steps;
-> - **ADMIN_MANAGEMENT_GUIDE** covers administrator changes;
-> - **CHANGES** lists every change;
-> - **TEST_REPORT** has the actual test results;
-> - **.env.example** shows the settings.
->
-> The **Client Action Checklist** lists the items that need your input:
-> - setting up the sending Gmail with an App Password;
+> You can also hand over the administrator e-mail yourselves at any time, using the step-by-step administrator guide included with the project. The remaining items for you are:
+> - setting up the hospital's sending Gmail;
 > - confirming doctorm's role;
-> - providing real e-mail addresses for the doctors;
-> - running the password migration on your server.
+> - collecting real e-mail addresses for the doctors.
 >
-> Thank you — I'm happy to help with any of these steps."
+> Thank you!"
 
 ---
 
-## PART C — After recording
-
-1. Stop the server (Ctrl+C).
+## PART C: After recording
+1. Stop the server (Ctrl+C in PowerShell).
 2. Delete the demo data:
    ```powershell
    Remove-Item database\demo.db
-   Remove-Item database\backups\demo-*.db
    Remove-Item Env:MEDICORE_DB_PATH
    ```
-3. Watch the video once before sending it. Pause on every frame that shows a terminal or inbox, and check that no password, `.env` content, or real patient data is visible. Blur anything that is.
+3. Watch the video once before sending it. Make sure no `.env`, password or private e-mail is visible, and blur anything that is.
 
-## PART D — If something goes wrong while recording
+## PART D: If something goes wrong
 
 | Problem | Fix |
 |---|---|
-| No code arrives | Look at the Server window. `OTP requested for unknown identifier/role` means the wrong card or username. Also check the Gmail spam/Promotions tab. |
-| "Please wait N seconds…" | Resend cooldown (60 s). Wait, or cut the clip. |
-| "Too many codes requested" | Limit of 5 codes per account per hour (also stored in the database, so restarting does not reset it). Use another demo account, e.g. `patient2` (give it a `+patient2` address with `update_user_email.py`), or wait. |
-| `RESULT: FAILED (SMTPAuthenticationError)` | `SENDER_PASSWORD` must be a Gmail **App Password** with 2-Step Verification on. |
-| Admin login code goes to the old address | The transfer in Scene 6 was run without `--db database\demo.db`, or the server window doesn't have `MEDICORE_DB_PATH` set. |
-| Scene 8 shows "database not found" | The copy wasn't made. Run the `Copy-Item` line from A3. |
+| No code arrives | Check Gmail's spam/Promotions tab. Make sure the right **role card** is selected (e.g. `patient1` only works with Patient). Make sure the server was started with `$env:MEDICORE_DB_PATH = "database\demo.db"`. |
+| *"Please wait N seconds…"* | The 60-second rule. Wait, or cut the pause in editing. |
+| *"Too many codes requested. Please try again later."* | Limit of 5 codes per account per hour. Use another demo account, or re-create the demo with `python scripts\prepare_demo_db.py --force`, restart the server and continue. |
+| `prepare_demo_db.py` says *"already exists"* | Add `--force` to re-create it. |
+| Page shows *"Network error"* unexpectedly | The server window was closed. Start it again (A3). |
