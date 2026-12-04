@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Appointment Management - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #E8F5E9 0%, #F1F8E9 50%, #E3F2FD 100%);
+        }
+        
+        .chatbot-container {
+            transition: all 0.3s ease;
+        }
+        
+        .chatbot-hidden {
+            transform: translateY(100%);
+            opacity: 0;
+        }
+        
+        .chatbot-visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen">
+    
+    <nav class="bg-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-2xl font-bold bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent">MediCore AI</span>
+                </div>
+                
+                <div class="flex items-center space-x-6">
+                    <a href="/dashboard" class="px-4 py-2 rounded-lg text-gray-700 hover:bg-teal-50 hover:text-teal-600 font-medium transition-colors">
+                        Dashboard
+                    </a>
+                    <button onclick="logout()" class="px-4 py-2 bg-gradient-to-r from-rose-400 to-pink-400 text-white rounded-lg hover:from-rose-500 hover:to-pink-500 transition-all">
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        
+        <div class="fade-in mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Appointment Management</h1>
+            <p class="text-lg text-gray-600">View and manage patient schedules</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 fade-in">
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-teal-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-teal-700" id="todayCount">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Today's Appointments</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-amber-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-amber-700" id="pendingCount">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Pending Confirmation</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-emerald-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-emerald-700" id="doctorsCount">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Doctors Available</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-rose-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-rose-700" id="cancelCount">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Cancellations</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-100 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">Scheduled Appointments</h2>
+                <div class="flex items-center space-x-4">
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Search..." 
+                        class="px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                    <button 
+                        onclick="openNewAppointmentModal()" 
+                        class="px-6 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-lg hover:from-teal-500 hover:to-cyan-600 transition-all font-semibold flex items-center space-x-2"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                        </svg>
+                        <span>New Appointment</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b-2 border-gray-200">
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Patient</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Doctor</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Department</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Date & Time</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Status</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">AI Insights</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="appointmentsTable">
+                        <tr>
+                            <td colspan="7" class="text-center py-8 text-gray-500">Loading appointments...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="newAppointmentModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[9997] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+            <div class="bg-gradient-to-r from-teal-500 to-cyan-600 text-white p-6 rounded-t-2xl">
+                <h3 class="text-2xl font-bold">New Appointment</h3>
+            </div>
+            
+            <form id="appointmentForm" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Patient ID</label>
+                    <input 
+                        type="text" 
+                        id="patientId" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Enter patient ID"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Patient Name</label>
+                    <input 
+                        type="text" 
+                        id="patientName" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Enter patient name"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Doctor</label>
+                    <select 
+                        id="doctorSelect" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                        <option value="">Select Doctor</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Date</label>
+                    <input 
+                        type="date" 
+                        id="appointmentDate" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Time</label>
+                    <input 
+                        type="time" 
+                        id="appointmentTime" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                </div>
+
+                <div id="appointmentError" class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm"></div>
+                <div id="appointmentSuccess" class="hidden bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-lg text-sm"></div>
+
+                <div class="flex space-x-3 pt-4">
+                    <button 
+                        type="submit" 
+                        class="flex-1 bg-gradient-to-r from-teal-400 to-cyan-500 text-white py-3 rounded-lg font-semibold hover:from-teal-500 hover:to-cyan-600 transition-all"
+                    >
+                        Create Appointment
+                    </button>
+                    <button 
+                        type="button" 
+                        onclick="closeNewAppointmentModal()" 
+                        class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition-all"
+                    >
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="fixed bottom-6 right-6 z-[9999]">
+        <button 
+            id="chatbotToggle" 
+            class="w-16 h-16 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-full shadow-2xl hover:shadow-3xl transition-all flex items-center justify-center hover:scale-110 cursor-pointer"
+        >
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+            </svg>
+        </button>
+    </div>
+
+    <div id="chatbotContainer" class="chatbot-container chatbot-hidden fixed bottom-24 right-6 w-96 bg-white rounded-2xl shadow-2xl z-[9998] border border-gray-200">
+        <div class="bg-gradient-to-r from-teal-500 to-cyan-600 text-white p-4 rounded-t-2xl flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                </svg>
+                <span class="font-semibold">AI Assistant</span>
+            </div>
+            <button id="closeChatbot" class="hover:bg-white hover:bg-opacity-20 rounded-lg p-1 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div id="chatMessages" class="h-96 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-start space-x-2">
+                <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                </div>
+                <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                    <p class="text-sm text-gray-800">Hello! I'm your Appointment Assistant. Ask me about appointments, doctor schedules, or booking slots.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-gray-200">
+            <div class="flex space-x-2">
+                <input 
+                    type="text" 
+                    id="chatInput" 
+                    placeholder="Type your message..." 
+                    class="flex-1 px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                >
+                <button 
+                    id="sendMessage" 
+                    class="px-4 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-lg hover:from-teal-500 hover:to-cyan-600 transition-all"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function logout() {
+            if (confirm('Are you sure you want to sign out?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        function openNewAppointmentModal() {
+            document.getElementById('newAppointmentModal').classList.remove('hidden');
+            loadDoctors();
+        }
+
+        function closeNewAppointmentModal() {
+            document.getElementById('newAppointmentModal').classList.add('hidden');
+            document.getElementById('appointmentForm').reset();
+            document.getElementById('appointmentError').classList.add('hidden');
+            document.getElementById('appointmentSuccess').classList.add('hidden');
+        }
+
+        async function loadDoctors() {
+            try {
+                const response = await fetch('/api/appointments/doctors');
+                const doctors = await response.json();
+                const select = document.getElementById('doctorSelect');
+                select.innerHTML = '<option value="">Select Doctor</option>' + 
+                    doctors.map(doc => `<option value="${doc.id}">${doc.name} - ${doc.department}</option>`).join('');
+            } catch (error) {
+                console.error('Error loading doctors:', error);
+            }
+        }
+
+        async function cancelAppointment(appointmentId) {
+            if (!confirm('Are you sure you want to cancel this appointment?')) return;
+            
+            try {
+                const response = await fetch(`/api/appointments/${appointmentId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    alert('Appointment cancelled successfully!');
+                    loadAppointments();
+                } else {
+                    const data = await response.json();
+                    alert(data.message || 'Failed to cancel appointment');
+                }
+            } catch (error) {
+                console.error('Error cancelling appointment:', error);
+                alert('Error cancelling appointment');
+            }
+        }
+
+        async function loadAppointments() {
+            try {
+                const [appointmentsRes, statsRes] = await Promise.all([
+                    fetch('/api/appointments'),
+                    fetch('/api/appointments/stats')
+                ]);
+
+                const appointments = await appointmentsRes.json();
+                const stats = await statsRes.json();
+
+                document.getElementById('todayCount').textContent = stats.today_appointments || 0;
+                document.getElementById('pendingCount').textContent = stats.pending_confirmation || 0;
+                document.getElementById('doctorsCount').textContent = stats.doctors_available || 0;
+                document.getElementById('cancelCount').textContent = stats.cancellations || 0;
+
+                const tableBody = document.getElementById('appointmentsTable');
+                if (appointments.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-500">No appointments found</td></tr>';
+                    return;
+                }
+
+                tableBody.innerHTML = appointments.map(apt => `
+                    <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                        <td class="py-4 px-4">
+                            <p class="font-semibold text-gray-800">${apt.patient_name}</p>
+                            <p class="text-sm text-gray-500">ID: ${apt.patient_id}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="font-medium text-gray-800">${apt.doctor_name}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="text-gray-700">${apt.department}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="font-medium text-gray-800">${apt.appointment_date}</p>
+                            <p class="text-sm text-gray-500">${apt.appointment_time}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold ${
+                                apt.status === 'Scheduled' ? 'bg-teal-100 text-teal-700' : 
+                                apt.status === 'Pending Confirmation' ? 'bg-amber-100 text-amber-700' : 
+                                'bg-gray-100 text-gray-700'
+                            }">
+                                ${apt.status}
+                            </span>
+                        </td>
+                        <td class="py-4 px-4">
+                            ${apt.ai_insight ? `
+                                <span class="flex items-center text-sm text-blue-600">
+                                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                    </svg>
+                                    ${apt.ai_insight}
+                                </span>
+                            ` : '<span class="text-gray-400">-</span>'}
+                        </td>
+                        <td class="py-4 px-4">
+                            <div class="flex space-x-2">
+                                <button 
+                                    onclick="cancelAppointment(${apt.id})" 
+                                    class="px-3 py-1 bg-rose-100 text-rose-700 rounded-lg text-sm font-semibold hover:bg-rose-200 transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading appointments:', error);
+            }
+        }
+
+        document.getElementById('appointmentForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const errorDiv = document.getElementById('appointmentError');
+            const successDiv = document.getElementById('appointmentSuccess');
+            errorDiv.classList.add('hidden');
+            successDiv.classList.add('hidden');
+            
+            const appointmentData = {
+                patient_id: document.getElementById('patientId').value,
+                patient_name: document.getElementById('patientName').value,
+                doctor_id: parseInt(document.getElementById('doctorSelect').value),
+                appointment_date: document.getElementById('appointmentDate').value,
+                appointment_time: document.getElementById('appointmentTime').value
+            };
+            
+            try {
+                const response = await fetch('/api/appointments/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(appointmentData)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    successDiv.textContent = 'Appointment created successfully!';
+                    successDiv.classList.remove('hidden');
+                    setTimeout(() => {
+                        closeNewAppointmentModal();
+                        loadAppointments();
+                    }, 2000);
+                } else {
+                    errorDiv.textContent = data.message || 'Failed to create appointment';
+                    errorDiv.classList.remove('hidden');
+                }
+            } catch (error) {
+                errorDiv.textContent = 'An error occurred. Please try again.';
+                errorDiv.classList.remove('hidden');
+            }
+        });
+
+        const chatbotToggle = document.getElementById('chatbotToggle');
+        const chatbotContainer = document.getElementById('chatbotContainer');
+        const closeChatbot = document.getElementById('closeChatbot');
+        const chatInput = document.getElementById('chatInput');
+        const sendMessage = document.getElementById('sendMessage');
+        const chatMessages = document.getElementById('chatMessages');
+
+        chatbotToggle.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-hidden');
+            chatbotContainer.classList.add('chatbot-visible');
+        });
+
+        closeChatbot.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-visible');
+            chatbotContainer.classList.add('chatbot-hidden');
+        });
+
+        async function sendChatMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.className = 'flex items-start space-x-2 justify-end';
+            userMessageDiv.innerHTML = `
+                <div class="bg-cyan-500 text-white rounded-lg p-3 max-w-xs">
+                    <p class="text-sm">${message}</p>
+                </div>
+            `;
+            chatMessages.appendChild(userMessageDiv);
+            chatInput.value = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: message,
+                        agent_type: 'appointment',
+                        context: { page: 'appointments' }
+                    })
+                });
+
+                const data = await response.json();
+                const aiMessageDiv = document.createElement('div');
+                aiMessageDiv.className = 'flex items-start space-x-2';
+                aiMessageDiv.innerHTML = `
+                    <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                    </div>
+                    <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                        <p class="text-sm text-gray-800">${data.response || 'Sorry, I could not process your request.'}</p>
+                    </div>
+                `;
+                chatMessages.appendChild(aiMessageDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } catch (error) {
+                console.error('Chatbot error:', error);
+            }
+        }
+
+        sendMessage.addEventListener('click', sendChatMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendChatMessage();
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const rows = document.querySelectorAll('#appointmentsTable tr');
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(searchTerm) ? '' : 'none';
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadAppointments();
+            setInterval(loadAppointments, 30000);
+        });
+    </script>
+</body>
+</html>

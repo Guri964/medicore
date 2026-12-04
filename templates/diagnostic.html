@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnostics & Lab Reports - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #E8F5E9 0%, #F1F8E9 50%, #E3F2FD 100%);
+        }
+
+        .chatbot-container {
+            transition: all 0.3s ease;
+        }
+
+        .chatbot-hidden {
+            transform: translateY(100%);
+            opacity: 0;
+        }
+
+        .chatbot-visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+
+<body class="gradient-bg min-h-screen">
+
+    <nav class="bg-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center space-x-3">
+                    <div
+                        class="w-10 h-10 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                            </path>
+                        </svg>
+                    </div>
+                    <span
+                        class="text-2xl font-bold bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent">MediCore
+                        AI</span>
+                </div>
+
+                <div class="flex items-center space-x-6">
+                    <a href="/dashboard"
+                        class="px-4 py-2 rounded-lg text-gray-700 hover:bg-teal-50 hover:text-teal-600 font-medium transition-colors">
+                        Dashboard
+                    </a>
+                    <button onclick="logout()"
+                        class="px-4 py-2 bg-gradient-to-r from-rose-400 to-pink-400 text-white rounded-lg hover:from-rose-500 hover:to-pink-500 transition-all">
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+
+        <div class="fade-in mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Diagnostics & Lab Reports</h1>
+            <p class="text-lg text-gray-600">AI-assisted analysis of lab results and imaging</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 fade-in">
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-teal-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
+                        </path>
+                    </svg>
+                    <span class="text-3xl font-bold text-teal-700" id="totalTests">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Total Tests</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-emerald-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-emerald-700" id="completed">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Completed</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-amber-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-amber-700" id="processing">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Processing</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-rose-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-rose-700" id="critical">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Critical</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-100 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">Recent Lab Results</h2>
+                <input type="text" id="searchInput" placeholder="Search..."
+                    class="px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none">
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b-2 border-gray-200">
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Patient</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Test Type</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Date</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Status</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Flags</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">AI Analysis</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="testsTable">
+                        <tr>
+                            <td colspan="7" class="text-center py-8 text-gray-500">Loading test results...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div id="reportModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-8 w-full max-w-3xl shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <h2 class="text-3xl font-bold text-gray-800" id="modalPatientName">Patient Name</h2>
+                    <p class="text-gray-500">Test Report: <span id="modalTestType"
+                            class="font-medium text-gray-700">Type</span></p>
+                </div>
+                <button onclick="closeReportModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-6">
+                <div class="grid grid-cols-3 gap-4 p-4 bg-gray-50 rounded-lg border border-gray-200 text-sm">
+                    <div>
+                        <p class="text-gray-500">Date</p>
+                        <p class="font-bold text-gray-800" id="modalDate">-</p>
+                    </div>
+                    <div>
+                        <p class="text-gray-500">Status</p>
+                        <span id="modalStatus" class="px-2 py-1 rounded text-xs font-bold">-</span>
+                    </div>
+                    <div>
+                        <p class="text-gray-500">AI Confidence</p>
+                        <div class="flex items-center">
+                            <span class="font-bold text-gray-800 mr-2" id="modalConfidence">0%</span>
+                            <div class="w-16 bg-gray-200 rounded-full h-1.5">
+                                <div id="modalConfidenceBar" class="h-1.5 rounded-full bg-teal-500" style="width: 0%">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-4 border border-teal-100 bg-teal-50/50 rounded-lg">
+                    <h3 class="font-bold text-teal-800 mb-2 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        AI Analysis Summary
+                    </h3>
+                    <p id="modalAiAnalysis" class="text-gray-700 leading-relaxed">-</p>
+                </div>
+
+                <div>
+                    <h3 class="font-bold text-gray-800 mb-3 text-lg">Detailed Report Content</h3>
+                    <div class="p-4 border border-gray-200 rounded-lg bg-gray-50 text-gray-700 font-mono text-sm leading-relaxed whitespace-pre-wrap"
+                        id="modalReportContent">
+                        No detailed content available.
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-8 pt-6 border-t border-gray-100 flex justify-end space-x-3">
+                <button onclick="closeReportModal()"
+                    class="px-6 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium transition">Close</button>
+                <button
+                    class="px-6 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 font-medium transition shadow-lg shadow-teal-200"
+                    onclick="alert('Printing not implemented in demo')">
+                    Print Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="fixed bottom-6 right-6 z-[9999]">
+        <button id="chatbotToggle"
+            class="w-16 h-16 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-full shadow-2xl hover:shadow-3xl transition-all flex items-center justify-center hover:scale-110 cursor-pointer">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z">
+                </path>
+            </svg>
+        </button>
+    </div>
+
+    <div id="chatbotContainer"
+        class="chatbot-container chatbot-hidden fixed bottom-24 right-6 w-96 bg-white rounded-2xl shadow-2xl z-[9998] border border-gray-200">
+        <div
+            class="bg-gradient-to-r from-teal-500 to-cyan-600 text-white p-4 rounded-t-2xl flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z">
+                    </path>
+                </svg>
+                <span class="font-semibold">AI Assistant</span>
+            </div>
+            <button id="closeChatbot" class="hover:bg-white hover:bg-opacity-20 rounded-lg p-1 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                    </path>
+                </svg>
+            </button>
+        </div>
+
+        <div id="chatMessages" class="h-96 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-start space-x-2">
+                <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z">
+                        </path>
+                    </svg>
+                </div>
+                <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                    <p class="text-sm text-gray-800">Hello! I'm your Diagnostic Assistant. Ask me about lab tests,
+                        results, or analysis reports.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-gray-200">
+            <div class="flex space-x-2">
+                <input type="text" id="chatInput" placeholder="Type your message..."
+                    class="flex-1 px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none">
+                <button id="sendMessage"
+                    class="px-4 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-lg hover:from-teal-500 hover:to-cyan-600 transition-all">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function logout() {
+            if (confirm('Are you sure you want to sign out?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        async function loadDiagnostics() {
+            try {
+                const [testsRes, statsRes] = await Promise.all([
+                    fetch('/api/diagnostics/tests'),
+                    fetch('/api/diagnostics/stats')
+                ]);
+
+                const tests = await testsRes.json();
+                const stats = await statsRes.json();
+
+                document.getElementById('totalTests').textContent = stats.total_tests || 0;
+                document.getElementById('completed').textContent = stats.completed || 0;
+                document.getElementById('processing').textContent = stats.processing || 0;
+                document.getElementById('critical').textContent = stats.critical || 0;
+
+                const tableBody = document.getElementById('testsTable');
+                if (tests.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-500">No test results found</td></tr>';
+                    return;
+                }
+
+                tableBody.innerHTML = tests.map(test => `
+                    <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                        <td class="py-4 px-4">
+                            <p class="font-semibold text-gray-800">${test.patient_name}</p>
+                            <p class="text-sm text-gray-500">ID: ${test.patient_id || 'N/A'}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="font-medium text-gray-800">${test.test_type}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="text-gray-700">${test.test_date}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold ${test.status === 'Completed' ? 'bg-teal-100 text-teal-700' :
+                        test.status === 'Processing' ? 'bg-amber-100 text-amber-700' :
+                            'bg-rose-100 text-rose-700'
+                    }">
+                                ${test.status}
+                            </span>
+                        </td>
+                        <td class="py-4 px-4">
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold ${test.flags === 'Normal' ? 'bg-emerald-100 text-emerald-700' :
+                        'bg-rose-100 text-rose-700'
+                    }">
+                                ${test.flags}
+                            </span>
+                        </td>
+                        <td class="py-4 px-4">
+                            ${test.ai_analysis ? `
+                                <div class="flex items-start space-x-2">
+                                    <svg class="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                    </svg>
+                                    <div>
+                                        <p class="text-sm text-gray-800 line-clamp-2">${test.ai_analysis}</p>
+                                        <div class="flex items-center mt-1">
+                                            <div class="flex-1 bg-gray-200 rounded-full h-1.5 max-w-[80px]">
+                                                <div class="h-1.5 rounded-full bg-teal-500" style="width: ${test.confidence}%"></div>
+                                            </div>
+                                            <span class="text-xs text-gray-500 ml-2">${test.confidence}%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ` : '<span class="text-gray-400">-</span>'}
+                        </td>
+                         <td class="py-4 px-4">
+                            <button onclick="viewReport(${test.id})" class="text-teal-600 hover:text-teal-800 bg-teal-50 hover:bg-teal-100 p-2 rounded-lg transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading diagnostics:', error);
+            }
+        }
+
+        async function viewReport(id) {
+            try {
+                const res = await fetch(`/api/diagnostics/report/${id}`);
+                if (!res.ok) {
+                    alert('Could not fetch report');
+                    return;
+                }
+                const report = await res.json();
+
+                document.getElementById('modalPatientName').innerText = report.patient_name;
+                document.getElementById('modalTestType').innerText = report.test_type;
+                document.getElementById('modalDate').innerText = report.test_date;
+
+                const statusEl = document.getElementById('modalStatus');
+                statusEl.innerText = report.status;
+                statusEl.className = `px-2 py-1 rounded text-xs font-bold ${report.status === 'Completed' ? 'bg-teal-100 text-teal-800' :
+                        report.status === 'Processing' ? 'bg-amber-100 text-amber-800' :
+                            'bg-rose-100 text-rose-800'
+                    }`;
+
+                document.getElementById('modalConfidence').innerText = report.confidence + '%';
+                document.getElementById('modalConfidenceBar').style.width = report.confidence + '%';
+
+                document.getElementById('modalAiAnalysis').innerText = report.ai_analysis || 'No AI Analysis available.';
+                document.getElementById('modalReportContent').innerText = report.report_content || 'No detailed report content uploaded.';
+
+                document.getElementById('reportModal').style.display = 'flex';
+            } catch (e) {
+                console.error(e);
+                alert('Error viewing report');
+            }
+        }
+
+        function closeReportModal() {
+            document.getElementById('reportModal').style.display = 'none';
+        }
+
+        const chatbotToggle = document.getElementById('chatbotToggle');
+        const chatbotContainer = document.getElementById('chatbotContainer');
+        const closeChatbot = document.getElementById('closeChatbot');
+        const chatInput = document.getElementById('chatInput');
+        const sendMessage = document.getElementById('sendMessage');
+        const chatMessages = document.getElementById('chatMessages');
+
+        chatbotToggle.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-hidden');
+            chatbotContainer.classList.add('chatbot-visible');
+        });
+
+        closeChatbot.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-visible');
+            chatbotContainer.classList.add('chatbot-hidden');
+        });
+
+        async function sendChatMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.className = 'flex items-start space-x-2 justify-end';
+            userMessageDiv.innerHTML = `
+                <div class="bg-cyan-500 text-white rounded-lg p-3 max-w-xs">
+                    <p class="text-sm">${message}</p>
+                </div>
+            `;
+            chatMessages.appendChild(userMessageDiv);
+            chatInput.value = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: message,
+                        agent_type: 'diagnostic',
+                        context: { page: 'diagnostics' }
+                    })
+                });
+
+                const data = await response.json();
+                const aiMessageDiv = document.createElement('div');
+                aiMessageDiv.className = 'flex items-start space-x-2';
+                aiMessageDiv.innerHTML = `
+                    <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                    </div>
+                    <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                        <p class="text-sm text-gray-800">${data.response || 'Sorry, I could not process your request.'}</p>
+                    </div>
+                `;
+                chatMessages.appendChild(aiMessageDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } catch (error) {
+                console.error('Chatbot error:', error);
+            }
+        }
+
+        sendMessage.addEventListener('click', sendChatMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendChatMessage();
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const rows = document.querySelectorAll('#testsTable tr');
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(searchTerm) ? '' : 'none';
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDiagnostics();
+            setInterval(loadDiagnostics, 30000);
+        });
+    </script>
+</body>
+
+</html>

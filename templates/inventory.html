@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory Management - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #E8F5E9 0%, #F1F8E9 50%, #E3F2FD 100%);
+        }
+        
+        .chatbot-container {
+            transition: all 0.3s ease;
+        }
+        
+        .chatbot-hidden {
+            transform: translateY(100%);
+            opacity: 0;
+        }
+        
+        .chatbot-visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen">
+    
+    <nav class="bg-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-2xl font-bold bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent">MediCore AI</span>
+                </div>
+                
+                <div class="flex items-center space-x-6">
+                    <a href="/dashboard" class="px-4 py-2 rounded-lg text-gray-700 hover:bg-teal-50 hover:text-teal-600 font-medium transition-colors">
+                        Dashboard
+                    </a>
+                    <button onclick="logout()" class="px-4 py-2 bg-gradient-to-r from-rose-400 to-pink-400 text-white rounded-lg hover:from-rose-500 hover:to-pink-500 transition-all">
+                        Sign Out
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        
+        <div class="fade-in mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Inventory Management</h1>
+            <p class="text-lg text-gray-600">Track medical supplies and AI stock predictions</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 fade-in">
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-teal-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-teal-700" id="totalItems">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Total Items</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-amber-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-amber-700" id="lowStock">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Low Stock</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-rose-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-rose-700" id="critical">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">Critical</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-emerald-100">
+                <div class="flex items-center justify-between mb-2">
+                    <svg class="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-3xl font-bold text-emerald-700" id="inStock">0</span>
+                </div>
+                <p class="text-sm font-medium text-gray-700">In Stock</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-100 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">Medical Supplies</h2>
+                <div class="flex items-center space-x-4">
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Search..." 
+                        class="px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                    <button 
+                        id="addItemButton"
+                        onclick="openAddItemModal()" 
+                        class="px-6 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-lg hover:from-teal-500 hover:to-cyan-600 transition-all font-semibold flex items-center space-x-2"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                        </svg>
+                        <span>Add Item</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b-2 border-gray-200">
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Item Name</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Stock Level</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Supplier</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Status</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">AI Prediction</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Last Updated</th>
+                            <th class="text-left py-4 px-4 font-semibold text-gray-700" id="actionsHeader">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryTable">
+                        <tr>
+                            <td colspan="7" class="text-center py-8 text-gray-500">Loading inventory...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="addItemModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[9997] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-teal-500 to-cyan-600 text-white p-6 rounded-t-2xl">
+                <h3 class="text-2xl font-bold">Add Inventory Item</h3>
+            </div>
+            
+            <form id="addItemForm" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Item Name</label>
+                    <input 
+                        type="text" 
+                        id="itemName" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="e.g., Surgical Gloves"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Category</label>
+                    <select 
+                        id="itemCategory" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                        <option value="">Select Category</option>
+                        <option value="PPE">PPE (Personal Protective Equipment)</option>
+                        <option value="Anesthetics">Anesthetics</option>
+                        <option value="Medicines">Medicines</option>
+                        <option value="Surgical">Surgical Equipment</option>
+                        <option value="Laboratory">Laboratory Supplies</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Stock Level</label>
+                    <input 
+                        type="number" 
+                        id="stockLevel" 
+                        required
+                        min="0"
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="e.g., 100"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Unit</label>
+                    <select 
+                        id="itemUnit" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                        <option value="">Select Unit</option>
+                        <option value="Box">Box</option>
+                        <option value="Vial">Vial</option>
+                        <option value="Strip">Strip</option>
+                        <option value="Bottle">Bottle</option>
+                        <option value="Piece">Piece</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Supplier</label>
+                    <input 
+                        type="text" 
+                        id="supplier" 
+                        required
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="e.g., MedSafe Corp"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Expiry Date (Optional)</label>
+                    <input 
+                        type="date" 
+                        id="expiryDate" 
+                        class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                    >
+                </div>
+
+                <div id="itemError" class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm"></div>
+                <div id="itemSuccess" class="hidden bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-lg text-sm"></div>
+
+                <div class="flex space-x-3 pt-4">
+                    <button 
+                        type="submit" 
+                        class="flex-1 bg-gradient-to-r from-teal-400 to-cyan-500 text-white py-3 rounded-lg font-semibold hover:from-teal-500 hover:to-cyan-600 transition-all"
+                    >
+                        Add Item
+                    </button>
+                    <button 
+                        type="button" 
+                        onclick="closeAddItemModal()" 
+                        class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition-all"
+                    >
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="fixed bottom-6 right-6 z-[9999]">
+        <button 
+            id="chatbotToggle" 
+            class="w-16 h-16 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-full shadow-2xl hover:shadow-3xl transition-all flex items-center justify-center hover:scale-110 cursor-pointer"
+        >
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+            </svg>
+        </button>
+    </div>
+
+    <div id="chatbotContainer" class="chatbot-container chatbot-hidden fixed bottom-24 right-6 w-96 bg-white rounded-2xl shadow-2xl z-[9998] border border-gray-200">
+        <div class="bg-gradient-to-r from-teal-500 to-cyan-600 text-white p-4 rounded-t-2xl flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                </svg>
+                <span class="font-semibold">AI Assistant</span>
+            </div>
+            <button id="closeChatbot" class="hover:bg-white hover:bg-opacity-20 rounded-lg p-1 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div id="chatMessages" class="h-96 overflow-y-auto p-4 space-y-4">
+            <div class="flex items-start space-x-2">
+                <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                </div>
+                <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                    <p class="text-sm text-gray-800">Hello! I'm your Inventory Assistant. Ask me about stock levels, suppliers, or predictions.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-gray-200">
+            <div class="flex space-x-2">
+                <input 
+                    type="text" 
+                    id="chatInput" 
+                    placeholder="Type your message..." 
+                    class="flex-1 px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                >
+                <button 
+                    id="sendMessage" 
+                    class="px-4 py-2 bg-gradient-to-r from-teal-400 to-cyan-500 text-white rounded-lg hover:from-teal-500 hover:to-cyan-600 transition-all"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let userRole = null;
+
+        function logout() {
+            if (confirm('Are you sure you want to sign out?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        function openAddItemModal() {
+            document.getElementById('addItemModal').classList.remove('hidden');
+        }
+
+        function closeAddItemModal() {
+            document.getElementById('addItemModal').classList.add('hidden');
+            document.getElementById('addItemForm').reset();
+            document.getElementById('itemError').classList.add('hidden');
+            document.getElementById('itemSuccess').classList.add('hidden');
+        }
+
+        async function deleteItem(itemId, itemName) {
+            if (!confirm(`Are you sure you want to delete ${itemName}?`)) return;
+            
+            try {
+                const response = await fetch(`/api/inventory/${itemId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    alert('Item deleted successfully!');
+                    loadInventory();
+                } else {
+                    alert('Failed to delete item');
+                }
+            } catch (error) {
+                console.error('Error deleting item:', error);
+                alert('Error deleting item');
+            }
+        }
+
+        async function updateStock(itemId, itemName, currentStock) {
+            const newStock = prompt(`Update stock for ${itemName}\nCurrent: ${currentStock}`, currentStock);
+            if (newStock === null || newStock === '') return;
+            
+            try {
+                const response = await fetch(`/api/inventory/${itemId}/update`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ stock_level: parseInt(newStock) })
+                });
+                
+                if (response.ok) {
+                    alert('Stock updated successfully!');
+                    loadInventory();
+                } else {
+                    alert('Failed to update stock');
+                }
+            } catch (error) {
+                console.error('Error updating stock:', error);
+                alert('Error updating stock');
+            }
+        }
+
+        async function loadInventory() {
+            try {
+                const [inventoryRes, statsRes] = await Promise.all([
+                    fetch('/api/inventory'),
+                    fetch('/api/inventory/stats')
+                ]);
+
+                const inventory = await inventoryRes.json();
+                const stats = await statsRes.json();
+
+                document.getElementById('totalItems').textContent = stats.total_items || 0;
+                document.getElementById('lowStock').textContent = stats.low_stock || 0;
+                document.getElementById('critical').textContent = stats.critical || 0;
+                document.getElementById('inStock').textContent = stats.in_stock || 0;
+
+                const tableBody = document.getElementById('inventoryTable');
+                if (inventory.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-500">No inventory items found</td></tr>';
+                    return;
+                }
+
+                tableBody.innerHTML = inventory.map(item => `
+                    <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                        <td class="py-4 px-4">
+                            <p class="font-semibold text-gray-800">${item.item_name}</p>
+                            <p class="text-sm text-gray-500">${item.category}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <div class="flex items-center space-x-3">
+                                <div class="flex-1 bg-gray-200 rounded-full h-2 max-w-[100px]">
+                                    <div class="h-2 rounded-full ${
+                                        item.stock_level > 100 ? 'bg-teal-500' : 
+                                        item.stock_level > 50 ? 'bg-amber-500' : 
+                                        'bg-rose-500'
+                                    }" style="width: ${Math.min(item.stock_level, 200) / 2}%"></div>
+                                </div>
+                                <span class="font-semibold text-gray-700">${item.stock_level} ${item.unit}</span>
+                            </div>
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="text-gray-700">${item.supplier}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <span class="px-3 py-1 rounded-full text-xs font-semibold ${
+                                item.status === 'In Stock' ? 'bg-teal-100 text-teal-700' : 
+                                item.status === 'Low Stock' ? 'bg-amber-100 text-amber-700' : 
+                                'bg-rose-100 text-rose-700'
+                            }">
+                                ${item.status}
+                            </span>
+                        </td>
+                        <td class="py-4 px-4">
+                            ${item.ai_prediction ? `
+                                <span class="flex items-center text-sm text-blue-600">
+                                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                    </svg>
+                                    ${item.ai_prediction}
+                                </span>
+                            ` : '<span class="text-gray-400">-</span>'}
+                        </td>
+                        <td class="py-4 px-4">
+                            <p class="text-sm text-gray-600">${item.last_updated}</p>
+                        </td>
+                        <td class="py-4 px-4">
+                            <div class="flex space-x-2 action-buttons">
+                                <button 
+                                    onclick="updateStock(${item.id}, '${item.item_name}', ${item.stock_level})" 
+                                    class="update-btn px-3 py-1 bg-blue-100 text-blue-700 rounded-lg text-sm font-semibold hover:bg-blue-200 transition-colors"
+                                >
+                                    Update
+                                </button>
+                                <button 
+                                    onclick="deleteItem(${item.id}, '${item.item_name}')" 
+                                    class="delete-btn px-3 py-1 bg-rose-100 text-rose-700 rounded-lg text-sm font-semibold hover:bg-rose-200 transition-colors"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+
+                // Hide buttons for doctors after table is loaded
+                applyRoleRestrictions();
+            } catch (error) {
+                console.error('Error loading inventory:', error);
+            }
+        }
+
+        async function checkUserRole() {
+            try {
+                const response = await fetch('/api/user-role');
+                const data = await response.json();
+                userRole = data.role;
+                applyRoleRestrictions();
+            } catch (error) {
+                console.error('Error checking user role:', error);
+            }
+        }
+
+        function applyRoleRestrictions() {
+            if (userRole === 'Doctor') {
+                // Hide Add Item button
+                const addButton = document.getElementById('addItemButton');
+                if (addButton) addButton.style.display = 'none';
+                
+                // Hide Actions column header
+                const actionsHeader = document.getElementById('actionsHeader');
+                if (actionsHeader) actionsHeader.textContent = 'View Only';
+                
+                // Hide all Update and Delete buttons
+                document.querySelectorAll('.update-btn').forEach(btn => btn.style.display = 'none');
+                document.querySelectorAll('.delete-btn').forEach(btn => btn.style.display = 'none');
+                
+                // Hide action buttons column if empty
+                document.querySelectorAll('.action-buttons').forEach(div => {
+                    if (div.children.length === 0 || Array.from(div.children).every(btn => btn.style.display === 'none')) {
+                        div.innerHTML = '<span class="text-sm text-gray-500 italic">Read Only</span>';
+                    }
+                });
+            }
+        }
+
+        document.getElementById('addItemForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const errorDiv = document.getElementById('itemError');
+            const successDiv = document.getElementById('itemSuccess');
+            errorDiv.classList.add('hidden');
+            successDiv.classList.add('hidden');
+            
+            const itemData = {
+                item_name: document.getElementById('itemName').value,
+                category: document.getElementById('itemCategory').value,
+                stock_level: parseInt(document.getElementById('stockLevel').value),
+                unit: document.getElementById('itemUnit').value,
+                supplier: document.getElementById('supplier').value,
+                expiry_date: document.getElementById('expiryDate').value || null
+            };
+            
+            try {
+                const response = await fetch('/api/inventory/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(itemData)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    successDiv.textContent = 'Item added successfully!';
+                    successDiv.classList.remove('hidden');
+                    setTimeout(() => {
+                        closeAddItemModal();
+                        loadInventory();
+                    }, 2000);
+                } else {
+                    errorDiv.textContent = data.message || 'Failed to add item';
+                    errorDiv.classList.remove('hidden');
+                }
+            } catch (error) {
+                errorDiv.textContent = 'An error occurred. Please try again.';
+                errorDiv.classList.remove('hidden');
+            }
+        });
+
+        const chatbotToggle = document.getElementById('chatbotToggle');
+        const chatbotContainer = document.getElementById('chatbotContainer');
+        const closeChatbot = document.getElementById('closeChatbot');
+        const chatInput = document.getElementById('chatInput');
+        const sendMessage = document.getElementById('sendMessage');
+        const chatMessages = document.getElementById('chatMessages');
+
+        chatbotToggle.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-hidden');
+            chatbotContainer.classList.add('chatbot-visible');
+        });
+
+        closeChatbot.addEventListener('click', () => {
+            chatbotContainer.classList.remove('chatbot-visible');
+            chatbotContainer.classList.add('chatbot-hidden');
+        });
+
+        async function sendChatMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.className = 'flex items-start space-x-2 justify-end';
+            userMessageDiv.innerHTML = `
+                <div class="bg-cyan-500 text-white rounded-lg p-3 max-w-xs">
+                    <p class="text-sm">${message}</p>
+                </div>
+            `;
+            chatMessages.appendChild(userMessageDiv);
+            chatInput.value = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chatbot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        query: message,
+                        agent_type: 'inventory',
+                        context: { page: 'inventory' }
+                    })
+                });
+
+                const data = await response.json();
+                const aiMessageDiv = document.createElement('div');
+                aiMessageDiv.className = 'flex items-start space-x-2';
+                aiMessageDiv.innerHTML = `
+                    <div class="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                    </div>
+                    <div class="bg-teal-50 rounded-lg p-3 max-w-xs">
+                        <p class="text-sm text-gray-800">${data.response || 'Sorry, I could not process your request.'}</p>
+                    </div>
+                `;
+                chatMessages.appendChild(aiMessageDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } catch (error) {
+                console.error('Chatbot error:', error);
+            }
+        }
+
+        sendMessage.addEventListener('click', sendChatMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendChatMessage();
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const rows = document.querySelectorAll('#inventoryTable tr');
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(searchTerm) ? '' : 'none';
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await checkUserRole();
+            loadInventory();
+            setInterval(loadInventory, 30000);
+        });
+    </script>
+</body>
+</html>

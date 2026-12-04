@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .gradient-bg {
+            background: linear-gradient(135deg, #f0fdfa 0%, #f6faff 50%, #f0f4ff 100%);
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+
+<body class="gradient-bg min-h-screen text-gray-800">
+
+    <nav class="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100">
+        <div class="max-w-full mx-auto px-6 lg:px-12">
+            <div class="flex justify-between items-center h-20">
+                <div class="flex items-center space-x-3">
+                    <div
+                        class="w-10 h-10 bg-teal-600 rounded-xl flex items-center justify-center text-white font-bold text-xl">
+                        M</div>
+                    <span
+                        class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-blue-600">MediCore
+                        AI</span>
+                </div>
+                <div class="flex items-center space-x-6">
+                    <button onclick="openDoctorCreateModal()"
+                        class="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition shadow-lg shadow-teal-200 font-medium">
+                        + Add Doctor
+                    </button>
+                    <button onclick="openLabCreateModal()"
+                        class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition shadow-lg shadow-indigo-200 font-medium">
+                        + Add Lab
+                    </button>
+                    <button onclick="openBedModal()"
+                        class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition shadow-lg shadow-purple-200 font-medium">
+                        + Add Bed
+                    </button>
+                    <button onclick="logout()" class="text-gray-500 hover:text-red-500 font-medium transition">Sign
+                        Out</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-full mx-auto px-6 lg:px-12 py-8">
+        <!-- Header & Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8 fade-in">
+            <div class="card p-6 border-l-4 border-teal-500">
+                <p class="text-gray-500 text-sm font-medium">Total Appointments</p>
+                <div class="flex justify-between items-end">
+                    <h2 class="text-3xl font-bold" id="totalAppointments">0</h2>
+                    <span class="text-teal-600 bg-teal-50 px-2 py-1 rounded text-xs">Today</span>
+                </div>
+            </div>
+            <div class="card p-6 border-l-4 border-blue-500">
+                <p class="text-gray-500 text-sm font-medium">Active Doctors</p>
+                <div class="flex justify-between items-end">
+                    <h2 class="text-3xl font-bold" id="totalDoctors">0</h2>
+                    <span class="text-blue-600 bg-blue-50 px-2 py-1 rounded text-xs">Online</span>
+                </div>
+            </div>
+            <div class="card p-6 border-l-4 border-purple-500">
+                <p class="text-gray-500 text-sm font-medium">Bed Occupancy</p>
+                <div class="flex justify-between items-end">
+                    <h2 class="text-3xl font-bold" id="occupancyRate">0%</h2>
+                    <span class="text-purple-600 bg-purple-50 px-2 py-1 rounded text-xs">Capacity</span>
+                </div>
+            </div>
+            <div class="card p-6 border-l-4 border-rose-500">
+                <p class="text-gray-500 text-sm font-medium">Stock Alerts</p>
+                <div class="flex justify-between items-end">
+                    <h2 class="text-3xl font-bold text-rose-600" id="totalAlerts">0</h2>
+                    <span class="text-rose-600 bg-rose-50 px-2 py-1 rounded text-xs">Action Req.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8 fade-in" style="animation-delay: 0.1s;">
+
+            <!-- Activity Chart -->
+            <div class="card p-6 lg:col-span-2">
+                <h3 class="text-xl font-bold mb-4">System Activity & Login Usage</h3>
+                <div class="h-64">
+                    <canvas id="activityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Inventory Approvals -->
+            <div class="card p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-bold">Pending Approvals</h3>
+                    <span class="bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-xs font-bold"
+                        id="pendingCount">0</span>
+                </div>
+                <div id="approvalList" class="space-y-3 overflow-y-auto h-64 pr-2">
+                    <!-- Populated by JS -->
+                    <p class="text-gray-400 text-sm text-center mt-10">No pending approvals</p>
+                </div>
+            </div>
+        </div>
+        <div class="card p-6 mb-8 fade-in" style="animation-delay: 0.25s;">
+    <h3 class="text-xl font-bold mb-4 text-purple-800">Doctor Leave Requests</h3>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead>
+                <tr class="border-b border-gray-200">
+                    <th class="py-3 px-4 font-semibold text-gray-600">Doctor</th>
+                    <th class="py-3 px-4 font-semibold text-gray-600">Duration</th>
+                    <th class="py-3 px-4 font-semibold text-gray-600">Reason</th>
+                    <th class="py-3 px-4 font-semibold text-gray-600">Status</th>
+                    <th class="py-3 px-4 font-semibold text-gray-600">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="leaveRequestsList">
+                <tr>
+                    <td colspan="5" class="text-center py-6 text-gray-500">
+                        Loading leave requests...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+        <!-- Online Doctors Section -->
+        <div class="card p-6 mb-8 fade-in" style="animation-delay: 0.3s;">
+            <h3 class="text-xl font-bold mb-4 text-blue-800">Online Doctors</h3>
+            <div id="onlineDoctorsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+
+        <!-- Detailed Sections -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 fade-in" style="animation-delay: 0.2s;">
+            <!-- Low Stock Alerts -->
+            <div class="card p-6">
+                <h3 class="text-xl font-bold mb-4 text-rose-600">Inventory Alerts</h3>
+                <div id="criticalStockList" class="space-y-3">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Recent View-Only Appointments -->
+            <div class="card p-6">
+                <h3 class="text-xl font-bold mb-4">Recent Appointments (View Only)</h3>
+                <div id="recentAppointments" class="space-y-3">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Doctor Modal -->
+    <div id="doctorModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl">
+            <h2 class="text-2xl font-bold mb-6">Add New Doctor</h2>
+            <form id="createDoctorForm" class="space-y-4">
+                <input type="text" name="full_name" placeholder="Full Name (e.g. Dr. Rajesh Kumar)"
+                    class="w-full p-3 border rounded-lg" required>
+                <input type="text" name="department" placeholder="Department" class="w-full p-3 border rounded-lg"
+                    required>
+                <input type="email" name="email" placeholder="Email" class="w-full p-3 border rounded-lg" required>
+                <input type="text" name="username" placeholder="Username" class="w-full p-3 border rounded-lg" required>
+                <input type="password" name="password" placeholder="Password" class="w-full p-3 border rounded-lg"
+                    required>
+                <input type="text" name="license_number" placeholder="License Number"
+                    class="w-full p-3 border rounded-lg" required>
+                <input type="text" name="specialization" placeholder="Specialization"
+                    class="w-full p-3 border rounded-lg" required>
+
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeDoctorModal()"
+                        class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 font-medium">Cancel</button>
+                    <button type="submit"
+                        class="flex-1 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 font-medium font-bold shadow-lg shadow-teal-200">Create
+                        Account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Create Lab Modal -->
+    <div id="labModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl">
+            <h2 class="text-2xl font-bold mb-6">Add Lab Account</h2>
+            <form id="createLabForm" class="space-y-4">
+                <input type="text" name="full_name" placeholder="Staff Name (e.g. Rahul Verma)"
+                    class="w-full p-3 border rounded-lg" required>
+                <input type="email" name="email" placeholder="Email" class="w-full p-3 border rounded-lg" required>
+                <input type="text" name="username" placeholder="Username" class="w-full p-3 border rounded-lg" required>
+                <input type="password" name="password" placeholder="Password" class="w-full p-3 border rounded-lg"
+                    required>
+
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeLabModal()"
+                        class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 font-medium">Cancel</button>
+                    <button type="submit"
+                        class="flex-1 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium font-bold shadow-lg shadow-indigo-200">Create
+                        Lab</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Bed Modal -->
+    <div id="bedModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-8 w-full max-w-sm shadow-2xl">
+            <h2 class="text-2xl font-bold mb-6">Add New Bed</h2>
+            <form id="createBedForm" class="space-y-4">
+                <input type="text" name="bed_number" placeholder="Bed Number (e.g. ICU-06)"
+                    class="w-full p-3 border rounded-lg" required>
+                <select name="ward_name" class="w-full p-3 border rounded-lg" required>
+                    <option value="" disabled selected>Select Ward</option>
+                    <option value="General Ward">General Ward</option>
+                    <option value="ICU">ICU</option>
+                    <option value="Private Ward">Private Ward</option>
+                </select>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeBedModal()"
+                        class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 font-medium">Cancel</button>
+                    <button type="submit"
+                        class="flex-1 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-medium font-bold shadow-lg shadow-purple-200">Add
+                        Bed</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Chart Initialization
+        const ctx = document.getElementById('activityChart').getContext('2d');
+        const activityChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                datasets: [{
+                    label: 'System Logins',
+                    data: [65, 59, 80, 81, 56, 55, 40], // Mock data as requested
+                    borderColor: '#0d9488', // Teal-600
+                    backgroundColor: 'rgba(13, 148, 136, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }, {
+                    label: 'Appointments',
+                    data: [28, 48, 40, 19, 86, 27, 90],
+                    borderColor: '#3b82f6', // Blue-500
+                    tension: 0.4,
+                    borderDash: [5, 5]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'top' } },
+                scales: { y: { beginAtZero: true, grid: { borderDash: [2, 2] } } }
+            }
+        });
+
+        async function loadDashboard() {
+            try {
+                // Fetch Data
+                const [apptRes, invRes, statsRes, flowRes] = await Promise.all([
+                    fetch('/api/appointments'),
+                    fetch('/api/inventory'),
+                    fetch('/api/appointments/stats'),
+                    fetch('/api/patient-flow/stats')
+                ]);
+
+                // Fallback for missing endpoints or simple mocks
+                const appointments = await apptRes.json();
+                const inventory = await invRes.json();
+                const flowStats = await flowRes.json();
+
+                // Update Top Stats
+                document.getElementById('totalAppointments').innerText = appointments.length;
+
+                // Bed Occupancy
+                const occupancy = flowStats.total_beds > 0 ? Math.round((flowStats.occupied / flowStats.total_beds) * 100) : 0;
+                document.getElementById('occupancyRate').innerText = occupancy + '%';
+
+                // Inventory Approvals
+                const approvals = inventory.filter(i => i.ai_prediction && i.ai_prediction.includes('Approval Needed'));
+                document.getElementById('pendingCount').innerText = approvals.length;
+
+                const approvalList = document.getElementById('approvalList');
+                if (approvals.length === 0) {
+                    approvalList.innerHTML = '<p class="text-gray-400 text-sm text-center mt-10">No pending approvals</p>';
+                } else {
+                    approvalList.innerHTML = approvals.map(item => `
+                        <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg flex justify-between items-center">
+                            <div>
+                                <p class="font-bold text-gray-800">${item.item_name}</p>
+                                <p class="text-xs text-amber-800">${item.ai_prediction}</p>
+                            </div>
+                            <button onclick="approveStock(${item.id})" class="bg-amber-500 text-white px-3 py-1 rounded text-sm hover:bg-amber-600 shadow-sm">Approve</button>
+                        </div>
+                    `).join('');
+                }
+
+                // Critical & Low Stock
+                const alerts = inventory.filter(i => i.status === 'Critical' || i.status === 'Low Stock');
+                document.getElementById('totalAlerts').innerText = alerts.length;
+
+                const criticalList = document.getElementById('criticalStockList');
+                criticalList.innerHTML = alerts.map(item => `
+                    <div class="flex justify-between items-center p-3 ${item.status === 'Critical' ? 'bg-rose-50 border-rose-100' : 'bg-orange-50 border-orange-100'} rounded-lg border">
+                        <span class="font-medium ${item.status === 'Critical' ? 'text-rose-900' : 'text-orange-900'}">${item.item_name}</span>
+                        <span class="text-xs ${item.status === 'Critical' ? 'bg-rose-200 text-rose-800' : 'bg-orange-200 text-orange-800'} px-2 py-1 rounded">${item.status}: ${item.stock_level}</span>
+                    </div>
+                `).join('');
+
+                // Recent Appointments
+                const recentList = document.getElementById('recentAppointments');
+                recentList.innerHTML = appointments.slice(0, 5).map(apt => `
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <div>
+                            <p class="font-semibold text-gray-800">${apt.patient_name}</p>
+                            <p class="text-xs text-gray-500">${apt.doctor_name} • ${apt.appointment_date}</p>
+                        </div>
+                        <span class="text-xs px-2 py-1 bg-gray-200 rounded text-gray-600">${apt.status}</span>
+                    </div>
+                `).join('');
+
+            } catch (e) {
+                console.error("Dashboard Load Error", e);
+            }
+        }
+
+        async function approveStock(id) {
+            const res = await fetch('/api/inventory/approve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ item_id: id })
+            });
+            const data = await res.json();
+            if (data.success) {
+                // alert(data.message);
+                loadDashboard(); // Refresh
+            }
+        }
+        async function loadLeaveRequests() {
+    try {
+        const res = await fetch('/api/admin/leaves');
+        const leaves = await res.json();
+        const tbody = document.getElementById('leaveRequestsList');
+
+        if (leaves.length === 0) {
+            tbody.innerHTML =
+                '<tr><td colspan="5" class="text-center py-6 text-gray-500">No leave requests found.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = leaves.map(leave => `
+            <tr class="border-b border-gray-100 hover:bg-gray-50 transition">
+                <td class="py-3 px-4 font-medium">${leave.doctor_name}</td>
+
+                <td class="py-3 px-4 text-sm text-gray-600">
+                    ${leave.start_date} to ${leave.end_date}
+                </td>
+
+                <td class="py-3 px-4 text-sm text-gray-600">
+                    ${leave.reason}
+                </td>
+
+                <td class="py-3 px-4">
+                    <span class="px-2 py-1 rounded text-xs font-bold ${
+                        leave.status === 'Approved'
+                            ? 'bg-green-100 text-green-700'
+                            : leave.status === 'Rejected'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-700'
+                    }">${leave.status}</span>
+                </td>
+
+                <td class="py-3 px-4">
+                    ${leave.status === 'Pending' ? `
+                        <button onclick="updateLeaveStatus(${leave.id}, 'Approved')"
+                            class="bg-green-500 text-white px-3 py-1 rounded text-sm hover:bg-green-600 mr-2 shadow-sm">
+                            Approve
+                        </button>
+
+                        <button onclick="updateLeaveStatus(${leave.id}, 'Rejected')"
+                            class="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600 shadow-sm">
+                            Reject
+                        </button>
+                    ` : '-'}
+                </td>
+            </tr>
+        `).join('');
+
+    } catch (error) {
+        console.error("Error loading leaves:", error);
+    }
+}
+
+async function updateLeaveStatus(leaveId, status) {
+    try {
+        const res = await fetch('/api/admin/leave/approve', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                leave_id: leaveId,
+                status: status
+            })
+        });
+
+        const result = await res.json();
+
+        if (result.success) {
+            loadLeaveRequests();
+        } else {
+            console.error('Error updating status:', result.message);
+        }
+
+    } catch (error) {
+        console.error('Error updating leave status');
+    }
+}
+
+        function openDoctorCreateModal() { document.getElementById('doctorModal').style.display = 'flex'; }
+        function closeDoctorModal() { document.getElementById('doctorModal').style.display = 'none'; }
+
+        function openLabCreateModal() { document.getElementById('labModal').style.display = 'flex'; }
+        function closeLabModal() { document.getElementById('labModal').style.display = 'none'; }
+
+        document.getElementById('createDoctorForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            const res = await fetch('/api/admin/create-doctor', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.success) {
+                alert('Doctor Created Successfully');
+                closeDoctorModal();
+            } else {
+                alert('Error: ' + result.message);
+            }
+        }
+
+        document.getElementById('createLabForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            const res = await fetch('/api/admin/create-lab', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.success) {
+                alert('Lab Account Created Successfully');
+                closeLabModal();
+            } else {
+                alert('Error: ' + result.message);
+            }
+        }
+
+
+        async function loadOnlineDoctors() {
+            const res = await fetch('/api/admin/online-doctors');
+            const doctors = await res.json();
+            const list = document.getElementById('onlineDoctorsList');
+            if (doctors.length === 0) {
+                list.innerHTML = '<p class="text-gray-500 col-span-4 text-center">No doctors currently online.</p>';
+                document.getElementById('totalDoctors').innerText = 0;
+                return;
+            }
+            list.innerHTML = doctors.map(doc => `
+                <div class="flex items-center space-x-3 p-3 bg-blue-50 rounded-lg border border-blue-100 shadow-sm">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <div>
+                        <p class="font-bold text-gray-800 text-sm">${doc.name}</p>
+                        <p class="text-xs text-blue-600">${doc.department}</p>
+                    </div>
+                </div>
+             `).join('');
+            document.getElementById('totalDoctors').innerText = doctors.length;
+        }
+
+        document.getElementById('createBedForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            const res = await fetch('/api/admin/add-bed', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.success) {
+                alert('Bed Added Successfully');
+                closeBedModal();
+                loadDashboard();
+            } else {
+                alert('Error: ' + result.message);
+            }
+        }
+
+        function openBedModal() { document.getElementById('bedModal').style.display = 'flex'; }
+        function closeBedModal() { document.getElementById('bedModal').style.display = 'none'; }
+
+        function logout() { window.location.href = '/logout'; }
+
+        // Initial Load
+        loadDashboard();
+        loadOnlineDoctors();
+        loadLeaveRequests();
+
+        // Polling for updates
+        setInterval(() => {
+        loadDashboard();
+        loadOnlineDoctors();
+        loadLeaveRequests();
+    }, 10000); 
+    </script>
+</body>
+
+</html>

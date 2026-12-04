@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+        
+        .slide-in {
+            animation: slideIn 0.6s ease-out forwards;
+        }
+        
+        .float-animation {
+            animation: float 4s ease-in-out infinite;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #E8F5E9 0%, #F1F8E9 50%, #E3F2FD 100%);
+        }
+        
+        .input-field {
+            transition: all 0.3s ease;
+        }
+        
+        .input-field:focus {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+        }
+        
+        .btn-primary {
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        }
+
+        .role-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .role-card:hover {
+            transform: translateY(-3px);
+        }
+
+        .role-card.selected {
+            border-width: 3px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.12);
+        }
+
+        .doctor-fields {
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+            transition: all 0.4s ease;
+        }
+
+        .doctor-fields.show {
+            max-height: 500px;
+            opacity: 1;
+            margin-top: 1.5rem;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen flex items-center justify-center p-4">
+    
+    <div class="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-2 gap-0 bg-white rounded-3xl shadow-2xl overflow-hidden fade-in">
+        
+        <div class="bg-gradient-to-br from-teal-500 to-cyan-600 p-12 text-white flex flex-col justify-center relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -mr-32 -mt-32"></div>
+            <div class="absolute bottom-0 left-0 w-48 h-48 bg-white opacity-5 rounded-full -ml-24 -mb-24"></div>
+            
+            <div class="relative z-10">
+                <div class="flex items-center space-x-3 mb-8">
+                    <div class="w-12 h-12 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-3xl font-bold">MediCore AI</span>
+                </div>
+                
+                <h2 class="text-4xl font-bold mb-4">Join Our Platform</h2>
+                <p class="text-lg text-teal-50 mb-8">Start managing your hospital operations with intelligent AI automation</p>
+                
+                <div class="space-y-4 float-animation">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                        <span class="text-teal-50">AI-Powered Multi-Agent System</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                        <span class="text-teal-50">Real-Time Resource Management</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                        <span class="text-teal-50">Automated Notifications</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                        <span class="text-teal-50">Secure & HIPAA Compliant</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-12 overflow-y-auto max-h-screen">
+            <div class="mb-8">
+                <h3 class="text-3xl font-bold text-gray-800 mb-2">Create Account</h3>
+                <p class="text-gray-600">Fill in your details to get started</p>
+            </div>
+
+            <form id="signupForm" class="space-y-6">
+                <div class="slide-in">
+                    <label class="block text-sm font-semibold text-gray-700 mb-3">Register As</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="role-card border-2 border-gray-200 rounded-lg p-3 text-center" data-role="Patient" onclick="selectRole('Patient')">
+                            <svg class="w-8 h-8 mx-auto mb-2 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                            </svg>
+                            <p class="text-sm font-semibold text-gray-800">Patient</p>
+                        </div>
+                        
+                        <div class="role-card border-2 border-gray-200 rounded-lg p-3 text-center" data-role="Doctor" onclick="selectRole('Doctor')">
+                            <svg class="w-8 h-8 mx-auto mb-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path>
+                            </svg>
+                            <p class="text-sm font-semibold text-gray-800">Doctor</p>
+                        </div>
+                    </div>
+                    <input type="hidden" id="role" name="role" required>
+                    <p class="text-xs text-gray-500 mt-2">Note: Admin accounts are created by system administrators only</p>
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.1s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Full Name</label>
+                    <input 
+                        type="text" 
+                        id="fullname" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Enter your full name"
+                    >
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.2s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Email Address</label>
+                    <input 
+                        type="email" 
+                        id="email" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Enter your email"
+                    >
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.3s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Contact Number</label>
+                    <input 
+                        type="tel" 
+                        id="contact" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Enter your contact number"
+                    >
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.4s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Username</label>
+                    <input 
+                        type="text" 
+                        id="username" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Choose a username"
+                    >
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.5s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Password</label>
+                    <input 
+                        type="password" 
+                        id="password" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Create a password"
+                    >
+                </div>
+
+                <div class="slide-in" style="animation-delay: 0.6s;">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Confirm Password</label>
+                    <input 
+                        type="password" 
+                        id="confirmPassword" 
+                        required
+                        class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                        placeholder="Confirm your password"
+                    >
+                </div>
+
+                <div id="doctorFields" class="doctor-fields space-y-6">
+                    <div class="border-t-2 border-blue-200 pt-6">
+                        <h4 class="text-lg font-bold text-blue-700 mb-4">Doctor Information</h4>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Department</label>
+                                <select 
+                                    id="department" 
+                                    class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                                >
+                                    <option value="">Select Department</option>
+                                    <option value="Cardiology">Cardiology</option>
+                                    <option value="Neurology">Neurology</option>
+                                    <option value="Orthopedics">Orthopedics</option>
+                                    <option value="Pediatrics">Pediatrics</option>
+                                    <option value="Emergency">Emergency Medicine</option>
+                                    <option value="General">General Medicine</option>
+                                    <option value="Surgery">Surgery</option>
+                                    <option value="Oncology">Oncology</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Specialization</label>
+                                <input 
+                                    type="text" 
+                                    id="specialization" 
+                                    class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                                    placeholder="e.g., Interventional Cardiology"
+                                >
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Medical License Number</label>
+                                <input 
+                                    type="text" 
+                                    id="licenseNumber" 
+                                    class="input-field w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-teal-500 focus:outline-none"
+                                    placeholder="Enter your license number"
+                                >
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="errorMessage" class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-sm"></div>
+                <div id="successMessage" class="hidden bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-lg text-sm"></div>
+
+                <button 
+                    type="submit" 
+                    class="btn-primary w-full bg-gradient-to-r from-teal-400 to-cyan-500 text-white py-4 rounded-lg font-semibold text-lg"
+                >
+                    Create Account
+                </button>
+            </form>
+
+            <div class="mt-6 text-center">
+                <p class="text-gray-600">
+                    Already have an account? 
+                    <a href="/login" class="text-teal-600 font-semibold hover:text-teal-700">Sign In</a>
+                </p>
+            </div>
+
+            <div class="mt-6 text-center">
+                <a href="/" class="text-gray-500 hover:text-gray-700 text-sm">
+                    ← Back to Home
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedRole = null;
+
+        function selectRole(role) {
+            selectedRole = role;
+            document.getElementById('role').value = role;
+            
+            document.querySelectorAll('.role-card').forEach(card => {
+                card.classList.remove('selected');
+                card.style.borderColor = '';
+                card.style.backgroundColor = '';
+            });
+            
+            const selectedCard = document.querySelector(`[data-role="${role}"]`);
+            selectedCard.classList.add('selected');
+            
+            const doctorFields = document.getElementById('doctorFields');
+            
+            if (role === 'Patient') {
+                selectedCard.style.borderColor = '#14b8a6';
+                selectedCard.style.backgroundColor = '#f0fdfa';
+                doctorFields.classList.remove('show');
+                document.getElementById('department').removeAttribute('required');
+                document.getElementById('specialization').removeAttribute('required');
+                document.getElementById('licenseNumber').removeAttribute('required');
+            } else if (role === 'Doctor') {
+                selectedCard.style.borderColor = '#3b82f6';
+                selectedCard.style.backgroundColor = '#eff6ff';
+                doctorFields.classList.add('show');
+                document.getElementById('department').setAttribute('required', 'required');
+                document.getElementById('specialization').setAttribute('required', 'required');
+                document.getElementById('licenseNumber').setAttribute('required', 'required');
+            }
+        }
+
+        document.getElementById('signupForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const role = document.getElementById('role').value;
+            const fullname = document.getElementById('fullname').value;
+            const email = document.getElementById('email').value;
+            const contact = document.getElementById('contact').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+            
+            const errorMessage = document.getElementById('errorMessage');
+            const successMessage = document.getElementById('successMessage');
+            
+            errorMessage.classList.add('hidden');
+            successMessage.classList.add('hidden');
+            
+            if (!role) {
+                errorMessage.textContent = 'Please select a role (Patient or Doctor)';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            if (password !== confirmPassword) {
+                errorMessage.textContent = 'Passwords do not match';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            if (password.length < 6) {
+                errorMessage.textContent = 'Password must be at least 6 characters';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            const signupData = {
+                role: role,
+                username: username,
+                password: password,
+                email: email,
+                full_name: fullname,
+                contact: contact
+            };
+            
+            if (role === 'Doctor') {
+                const department = document.getElementById('department').value;
+                const specialization = document.getElementById('specialization').value;
+                const licenseNumber = document.getElementById('licenseNumber').value;
+                
+                if (!department || !specialization || !licenseNumber) {
+                    errorMessage.textContent = 'Please fill in all doctor information fields';
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
+                
+                signupData.department = department;
+                signupData.specialization = specialization;
+                signupData.license_number = licenseNumber;
+            }
+            
+            try {
+                const response = await fetch('/signup', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(signupData),
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    successMessage.textContent = 'Account created successfully! Redirecting to login...';
+                    successMessage.classList.remove('hidden');
+                    
+                    setTimeout(() => {
+                        window.location.href = '/login';
+                    }, 2000);
+                } else {
+                    errorMessage.textContent = data.message || 'Signup failed';
+                    errorMessage.classList.remove('hidden');
+                }
+            } catch (error) {
+                errorMessage.textContent = 'An error occurred. Please try again.';
+                errorMessage.classList.remove('hidden');
+            }
+        });
+    </script>
+</body>
+</html>

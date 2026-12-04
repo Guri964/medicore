@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medicore AI - Lab Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --background: #f8fafc;
+            --surface: #ffffff;
+            --text-primary: #1e293b;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--background);
+            color: var(--text-primary);
+            width: 100%;
+            overflow-x: hidden;
+        }
+
+        .navbar {
+            background: var(--surface);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            width: 100%;
+        }
+
+        .brand {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .container {
+            width: 100%;
+            padding: 2rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: var(--surface);
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+        }
+
+        .btn-upload {
+            background: var(--secondary);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+
+        th, td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .status-Processing { background: #dbeafe; color: #1e40af; }
+        .status-Completed { background: #dcfce7; color: #166534; }
+        .status-Critical { background: #fee2e2; color: #991b1b; }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            width: 500px;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            margin: 1rem 0;
+            min-height: 100px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="brand">
+            <i class="fas fa-microscope"></i>
+            Medicore AI | Laboratory
+        </div>
+        <div>
+            <span>{{ user_name }}</span>
+            <a href="/logout" class="btn" style="background: var(--danger); margin-left: 1rem;">Logout</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="grid">
+            <div class="card">
+                <h3>Pending Analysis Queues</h3>
+                <h1>12</h1>
+                <p>Tests waiting for report</p>
+            </div>
+            <div class="card">
+                <h3>Completed Today</h3>
+                <h1>45</h1>
+                <p>Reports processed</p>
+            </div>
+            <div class="card">
+                <h3>Critical Alerts</h3>
+                <h1 style="color: var(--danger)">3</h1>
+                <p>Immediate attention required</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2>Pending Test Queue</h2>
+                <button class="btn" onclick="refreshQueue()"><i class="fas fa-sync"></i> Refresh</button>
+            </div>
+            <table id="testTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Patient Name</th>
+                        <th>Test Type</th>
+                        <th>Date</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Populated by JS -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Upload Modal -->
+    <div id="uploadModal" class="modal">
+        <div class="modal-content">
+            <h2>Upload Report Result</h2>
+            <p id="modalPatientInfo"></p>
+            <input type="hidden" id="uploadTestId">
+            
+            <textarea id="reportContent" placeholder="Enter report findings here... (e.g., 'Normal blood count' or 'Critical: High Glucose')"></textarea>
+            
+            <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;">
+                <input type="checkbox" id="isCritical"> Mark as Critical (Overrides AI)
+            </label>
+            
+            <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                <button class="btn" style="background: var(--secondary)" onclick="closeModal()">Cancel</button>
+                <button class="btn" onclick="submitReport()">Submit Report</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Fetch pending tests
+        async function loadTests() {
+            try {
+                const response = await fetch('/api/diagnostics/tests');
+                const tests = await response.json();
+                const tbody = document.querySelector('#testTable tbody');
+                tbody.innerHTML = '';
+                
+                tests.forEach(test => {
+                    if (test.status === 'Processing') {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>#${test.id}</td>
+                            <td>${test.patient_name}</td>
+                            <td>${test.test_type}</td>
+                            <td>${test.test_date}</td>
+                            <td>
+                                <button class="btn btn-upload" onclick="openUpload(${test.id}, '${test.patient_name}', '${test.test_type}')">
+                                    <i class="fas fa-upload"></i> Upload
+                                </button>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    }
+                });
+            } catch (e) {
+                console.error('Error loading tests:', e);
+            }
+        }
+
+        function openUpload(id, name, type) {
+            document.getElementById('uploadTestId').value = id;
+            document.getElementById('modalPatientInfo').innerText = `For: ${name} - ${type}`;
+            document.getElementById('uploadModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('uploadModal').style.display = 'none';
+        }
+
+        async function submitReport() {
+            const testId = document.getElementById('uploadTestId').value;
+            const content = document.getElementById('reportContent').value;
+            const isCritical = document.getElementById('isCritical').checked;
+
+            try {
+                const response = await fetch('/api/diagnostics/upload', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        test_id: testId,
+                        report_content: content,
+                        is_critical: isCritical
+                    })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    alert('Report uploaded successfully. ' + (result.notification ? result.notification.message : ''));
+                    closeModal();
+                    loadTests();
+                } else {
+                    alert('Error: ' + result.message);
+                }
+            } catch (e) {
+                alert('Error uploading report');
+            }
+        }
+
+        loadTests();
+    </script>
+</body>
+</html>

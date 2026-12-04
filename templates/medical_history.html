@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical History - MediCore AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        * { font-family: 'Outfit', sans-serif; }
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -33px;
+            top: 14px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: white;
+            border: 4px solid #6366f1; /* Indigo 500 */
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-indigo-50 h-screen overflow-auto flex flex-col">
+    
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-indigo-100 h-16 flex items-center justify-between px-6 shrink-0 z-10 sticky top-0">
+        <div class="flex items-center gap-3">
+            <a href="javascript:history.back()" class="text-indigo-600 hover:text-indigo-800 mr-4 transition-colors">
+                <i class="fas fa-arrow-left text-xl"></i>
+            </a>
+            <span class="text-xl font-bold text-slate-800">Patient <span class="text-indigo-600">History</span></span>
+        </div>
+        <div class="flex items-center gap-4">
+            <span class="text-slate-600 font-medium">{{ user_name }}</span>
+            <a href="/logout" class="text-sm text-red-500 font-medium hover:text-red-700 transition-colors">Sign Out</a>
+        </div>
+    </nav>
+
+    <div class="max-w-4xl mx-auto w-full p-6 mt-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-indigo-100 p-8">
+            <div class="flex justify-between items-end mb-10 border-b border-slate-100 pb-4">
+                <div>
+                    <h1 class="text-3xl font-bold text-slate-800">Unified Medical Timeline</h1>
+                    <p class="text-slate-500 mt-1">Chronological history of appointments, lab tests, prescriptions, and notes.</p>
+                </div>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loading" class="text-center py-16">
+                <i class="fas fa-spinner fa-spin text-4xl text-indigo-500"></i>
+                <p class="text-slate-500 mt-4 font-medium text-lg">Retrieving secure records...</p>
+            </div>
+
+            <!-- Timeline Container -->
+            <div class="relative pl-8 border-l-2 border-indigo-200 hidden space-y-10" id="timeline">
+                <!-- Timeline items injected dynamically via JS -->
+            </div>
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden text-center py-16">
+                <div class="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-5 text-indigo-400 text-3xl">
+                    <i class="fas fa-folder-open"></i>
+                </div>
+                <h3 class="text-xl font-medium text-slate-800 mb-2">No Medical History Found</h3>
+                <p class="text-slate-500">There are currently no recorded appointments, prescriptions, or clinical events.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const patientId = "{{ patient_id }}";
+
+        async function loadHistory() {
+            if (!patientId) {
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/patients/${patientId}/history`);
+                const data = await res.json();
+                
+                document.getElementById('loading').classList.add('hidden');
+
+                if (!data.success) {
+                    alert(data.message || 'Failed to load medical history. Unauthorized access.');
+                    return;
+                }
+
+                const history = data.history;
+                if (history.length === 0) {
+                    document.getElementById('emptyState').classList.remove('hidden');
+                    return;
+                }
+
+                const timeline = document.getElementById('timeline');
+                timeline.classList.remove('hidden');
+                
+                timeline.innerHTML = history.map(item => {
+                    let icon, colorClass, bgColor;
+                    
+                    if (item.type === 'appointment') {
+                        icon = 'fa-calendar-check'; 
+                        colorClass = 'text-blue-600'; 
+                        bgColor = 'bg-blue-50 border-blue-100';
+                    } else if (item.type === 'lab_test') {
+                        icon = 'fa-microscope'; 
+                        colorClass = 'text-purple-600'; 
+                        bgColor = 'bg-purple-50 border-purple-100';
+                    } else if (item.type === 'prescription') {
+                        icon = 'fa-pills'; 
+                        colorClass = 'text-emerald-600'; 
+                        bgColor = 'bg-emerald-50 border-emerald-100';
+                    } else {
+                        icon = 'fa-notes-medical'; 
+                        colorClass = 'text-amber-600'; 
+                        bgColor = 'bg-amber-50 border-amber-100';
+                    }
+
+                    return `
+                        <div class="timeline-item relative">
+                            <div class="bg-white p-5 rounded-2xl border border-slate-200 hover:shadow-lg transition-shadow duration-300">
+                                <div class="flex justify-between items-start mb-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl ${bgColor} border ${colorClass} flex items-center justify-center shrink-0">
+                                            <i class="fas ${icon} text-lg"></i>
+                                        </div>
+                                        <div>
+                                            <span class="font-bold text-slate-800 capitalize block text-lg">${item.type.replace('_', ' ')}</span>
+                                            <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 mt-1 inline-block rounded-md bg-slate-100 text-slate-500">${item.status}</span>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="font-bold text-indigo-600">${item.date}</div>
+                                        ${item.raw_data.appointment_time ? `<div class="text-sm font-medium text-slate-400 mt-1"><i class="far fa-clock mr-1"></i> ${item.raw_data.appointment_time}</div>` : ''}
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4 pl-[3.25rem]">
+                                    <p class="text-slate-600 text-sm leading-relaxed whitespace-pre-wrap">${item.details}</p>
+                                    ${item.doctor ? `<div class="mt-4 inline-flex items-center gap-2 bg-slate-50 border border-slate-100 px-3 py-1.5 rounded-lg"><i class="fas fa-user-md text-slate-400"></i><span class="text-xs font-semibold text-slate-600">${item.doctor}</span></div>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            } catch (e) {
+                console.error(e);
+                document.getElementById('loading').innerHTML = '<p class="text-red-500 font-medium">An error occurred while loading the timeline.</p>';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', loadHistory);
+    </script>
+</body>
+</html>

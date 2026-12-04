@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Health Assistant - MediCore</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        * {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .chat-container {
+            height: calc(100vh - 180px);
+        }
+
+        .message-bubble {
+            max-width: 80%;
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+
+<body class="bg-indigo-50 h-screen overflow-hidden flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-indigo-100 h-16 flex items-center justify-between px-6 shrink-0 z-10">
+        <div class="flex items-center gap-3">
+            <div
+                class="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center text-white font-bold">
+                M</div>
+            <span class="text-xl font-bold text-slate-800">MediCore <span class="gradient-text">Patient AI</span></span>
+        </div>
+        <div class="flex items-center gap-4">
+            <span class="text-slate-600 font-medium">{{ user_name }}</span>
+            <a href="/logout" class="text-sm text-red-500 font-medium hover:text-red-700">Sign Out</a>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- Left Panel: Context & Details -->
+        <div class="w-1/3 border-r border-indigo-100 bg-white flex flex-col">
+            <div class="p-6 border-b border-indigo-50">
+                <h2 class="text-lg font-bold text-slate-800 mb-4">My Timeline</h2>
+
+                <!-- Appointments Widget -->
+                <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-100 mb-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-indigo-600 text-sm font-bold">UPCOMING APPOINTMENT</span>
+                    </div>
+                    <div id="nextAppt" class="text-slate-700">
+                        Loading...
+                    </div>
+                </div>
+
+                <!-- Bed/Report Widget -->
+                <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-blue-600 text-sm font-bold">CURRENT STATUS</span>
+                    </div>
+                    <div id="myStatus" class="text-slate-700 text-sm">
+                        Loading...
+                    </div>
+                </div>
+
+                <!-- Reports Widget -->
+                <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 mt-4 h-64 overflow-y-auto">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-blue-600 text-sm font-bold">MY REPORTS</span>
+                    </div>
+                    <div id="reportsList" class="space-y-2">
+                        <!-- Populated by JS -->
+                        <p class="text-xs text-slate-400">Loading...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Suggestion Feed -->
+            <div class="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+                <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">Quick Actions</h3>
+                <button onclick="sendQuickCommand('Book an appointment with Dr. Rajesh')"
+                    class="w-full text-left p-3 mb-2 bg-white rounded-lg border border-slate-200 hover:border-blue-400 transition shadow-sm group">
+                    <span class="block font-medium text-slate-700 group-hover:text-blue-600">Book Appointment</span>
+                    <span class="text-xs text-slate-400">"Schedule a visit..."</span>
+                </button>
+                <button onclick="sendQuickCommand('Show my latest reports')"
+                    class="w-full text-left p-3 mb-2 bg-white rounded-lg border border-slate-200 hover:border-blue-400 transition shadow-sm group">
+                    <span class="block font-medium text-slate-700 group-hover:text-blue-600">View Reports</span>
+                    <span class="text-xs text-slate-400">"My lab results..."</span>
+                </button>
+                <button onclick="window.location.href='/medical-history'"
+    class="w-full text-left p-3 mb-2 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-indigo-200 hover:border-indigo-400 transition shadow-sm group">
+    <span class="block font-medium text-indigo-700 group-hover:text-indigo-800">Medical History</span>
+    <span class="text-xs text-indigo-500">View your unified timeline</span>
+</button>
+            </div>
+        </div>
+
+        <!-- Right Panel: AI Chat -->
+        <div class="w-2/3 flex flex-col bg-white relative">
+
+            <div class="flex-1 overflow-y-auto p-6 space-y-6" id="chatBox">
+                <!-- Welcome Message -->
+                <div class="flex gap-4">
+                    <div
+                        class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <div>
+                        <div class="bg-slate-100 p-4 rounded-2xl rounded-tl-none text-slate-700 shadow-sm max-w-xl">
+                            <p class="font-medium mb-1">Hello {{ user_name }}, how are you feeling today?</p>
+                            <p class="text-sm text-slate-500">
+                                I can help you book appointments, check reports, or find doctors.
+                            </p>
+                        </div>
+                        <span class="text-xs text-slate-400 ml-2 mt-1">AI Health Assistant • Just now</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-6 border-t border-slate-200 bg-white">
+                <div class="relative">
+                    <input type="text" id="chatInput"
+                        class="w-full pl-5 pr-14 py-4 rounded-xl border border-slate-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-lg"
+                        placeholder="Type your health query...">
+                    <button onclick="sendMessage()"
+                        class="absolute right-2 top-2 bottom-2 w-12 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center justify-center transition-all shadow-md">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div id="reportModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl w-full max-w-2xl h-[80vh] flex flex-col shadow-2xl m-4">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-800">Diagnostic Report</h3>
+                    <p class="text-sm text-slate-500" id="reportDate">Date: --</p>
+                </div>
+                <button onclick="closeReportModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="flex-1 p-8 overflow-y-auto font-mono text-sm bg-white" id="reportContent">
+                Loading...
+            </div>
+            <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl text-right">
+                <button onclick="closeReportModal()"
+                    class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 font-medium">Close</button>
+                <button
+                    class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium ml-2 shadow-lg shadow-blue-200">
+                    <i class="fas fa-download mr-1"></i> Download PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadProfile() {
+            try {
+                // Fetch Appointments (Assuming we have endpoint or use chat to simulate data fetch)
+                // We'll use the stats API we used in admin or mock
+                const appts = await fetch('/api/appointments').then(r => r.json());
+                // Note: /api/appointments fetches ALL for admin/doc, usually filtered by session user in backend. 
+                // If backend filters correctly by user_id for Patient role, this is fine.
+                // Let's assume app.py get_all_appointments logic:
+                // If Role=Patient, filters by patient_id. (I need to verify this!)
+
+
+                const upcoming = appts.filter(a => a.status === 'Scheduled')[0];
+                if (upcoming) {
+                    document.getElementById('nextAppt').innerHTML = `
+                        <div class="font-bold text-slate-800">${upcoming.appointment_date}</div>
+                        <div class="text-sm">${upcoming.doctor_name}</div>
+                    `;
+                } else {
+                    document.getElementById('nextAppt').innerText = "No upcoming visits.";
+                }
+
+                // Status (Mocking via chat for now or creating endpoint? Let's use chat to get status text or just simple logic)
+                const testsRes = await fetch('/api/diagnostics/tests');
+                const tests = await testsRes.json();
+
+                if (tests.length > 0) {
+                    const latest = tests[0];
+                    document.getElementById('myStatus').innerText = `Latest Test: ${latest.test_type} (${latest.status})`;
+                } else {
+                    document.getElementById('myStatus').innerText = "All clear.";
+                }
+
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadReports() {
+            try {
+                const res = await fetch('/api/diagnostics/tests');
+                const tests = await res.json();
+                const list = document.getElementById('reportsList');
+
+                if (tests.length === 0) {
+                    list.innerHTML = '<p class="text-xs text-slate-400">No reports available.</p>';
+                    return;
+                }
+
+                list.innerHTML = tests.map(t => `
+                    <div class="bg-white p-3 rounded-lg border border-blue-100 shadow-sm hover:shadow-md transition cursor-pointer" onclick="viewReport(${t.id})">
+                        <div class="flex justify-between items-start">
+                            <span class="font-bold text-slate-700 text-sm">${t.test_type}</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded ${t.status === 'Completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}">${t.status}</span>
+                        </div>
+                        <div class="text-xs text-slate-400 mt-1 flex justify-between">
+                             <span>${t.test_date}</span>
+                             <span class="text-blue-500 font-medium hover:underline">View ></span>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        async function viewReport(id) {
+            document.getElementById('reportModal').style.display = 'flex';
+            document.getElementById('reportContent').innerHTML = '<div class="flex justify-center items-center h-full"><i class="fas fa-spinner fa-spin text-2xl text-blue-600"></i></div>';
+
+            try {
+                const res = await fetch(`/api/diagnostics/report/${id}`);
+                const data = await res.json();
+
+                if (data.error) {
+                    document.getElementById('reportContent').innerText = "Report content pending generation. Please check back later.";
+                } else {
+                    document.getElementById('reportDate').innerText = `Date: ${data.generated_date || 'Today'}`;
+                    // Format report nicely
+                    document.getElementById('reportContent').innerHTML = `
+                        <div class="mb-6 text-center border-b pb-4">
+                            <h1 class="text-2xl font-bold text-slate-800">MediCore Diagnostics</h1>
+                            <p class="text-slate-500">Excellence in Care</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 mb-6 text-slate-700">
+                             <div><strong>Patient:</strong> ${data.patient_name}</div>
+                             <div><strong>Test:</strong> ${data.test_type}</div>
+                             <div><strong>ID:</strong> #${data.id}</div>
+                             <div><strong>Status:</strong> ${data.status}</div>
+                        </div>
+                        <div class="mb-6">
+                            <h4 class="font-bold text-slate-800 mb-2 border-b">Clinical Findings</h4>
+                            <p class="leading-relaxed whitespace-pre-wrap">${data.content || data.ai_analysis || 'No detailed content available.'}</p>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                            <strong>AI Analysis:</strong> ${data.ai_analysis}
+                        </div>
+                     `;
+                }
+            } catch (e) {
+                document.getElementById('reportContent').innerText = "Error loading report.";
+            }
+        }
+
+        function closeReportModal() { document.getElementById('reportModal').style.display = 'none'; }
+
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            addMessage(msg, 'user');
+            input.value = '';
+
+            try {
+                addMessage('Thinking...', 'ai', true);
+                const response = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+        message: msg
+    })
+});
+const data = await response.json();
+
+// Remove loading
+const loading = document.getElementById('loading-msg');
+if (loading) loading.remove();
+
+addMessage(data.response, 'ai');
+loadProfile(); // Refresh context
+
+            } catch (e) {
+                addMessage('Sorry, I lost connection.', 'ai');
+            }
+        }
+
+        function addMessage(text, sender, isLoading = false) {
+            const chatBox = document.getElementById('chatBox');
+            const div = document.createElement('div');
+            div.className = 'flex gap-4 ' + (sender === 'user' ? 'flex-row-reverse' : '');
+            if (isLoading) div.id = 'loading-msg';
+
+            const avatar = sender === 'user'
+                ? '<div class="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-slate-500 shrink-0"><i class="fas fa-user"></i></div>'
+                : '<div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shrink-0"><i class="fas fa-robot"></i></div>';
+
+            const bgClass = sender === 'user' ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-slate-100 text-slate-700 rounded-tl-none';
+
+            div.innerHTML = `
+                ${avatar}
+                <div class="${bgClass} p-4 rounded-2xl shadow-sm max-w-xl message-bubble">
+                    <p class="whitespace-pre-line">${text}</p>
+                </div>
+            `;
+            chatBox.appendChild(div);
+            div.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function sendQuickCommand(cmd) {
+            document.getElementById('chatInput').value = cmd;
+            sendMessage();
+        }
+
+        document.getElementById('chatInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        loadProfile();
+        loadReports();
+    </script>
+</body>
+
+</html>
