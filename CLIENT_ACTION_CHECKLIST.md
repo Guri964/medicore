@@ -1,6 +1,6 @@
 # Client Action Checklist — C362 Medicore
 
-Items that need **your decision, information, or authorisation**. The developer cannot (and must not) complete them on your behalf. Step-by-step commands are in `howtorun.txt`.
+Items that need **your decision, information, or authorisation**. The developer cannot (and must not) complete them on your behalf. Step-by-step commands are in `howtorun.txt` and, for administrator management, `ADMIN_MANAGEMENT_GUIDE.txt`.
 
 ## A. Before deployment
 
@@ -34,15 +34,15 @@ The audit lists every account with a missing, malformed, or placeholder address.
 - [ ] Confirm every other row in section 2 ("Role consistency") of the audit report.
 - [ ] Note: doctors can no longer self-register. The administrator creates doctor accounts (Admin dashboard → **+ Add Doctor**).
 
-## E. Administrator e-mail transfer
+## E. Administrator handover (self-service)
 
-The current administrator (user ID 1, `admin`) receives OTPs at Manish's company address.
+The built-in administrator (user ID 1, `admin`) currently receives OTPs at Manish's company address. Your own staff can change this at any time with `ADMIN_MANAGEMENT_GUIDE.txt`. No developer involvement is needed, and you don't need to share the new address with anyone.
 
-- [ ] Send, **in writing**, (1) the new administrator e-mail address and (2) your authorisation to transfer the account.
-- [ ] Have access to that mailbox during the transfer. A 6-digit confirmation code is sent to it and must be read back to the operator.
-- [ ] Operator runs `python scripts\transfer_admin_email.py --authorized-by "<your name / approval reference>"`.
-- [ ] Afterwards, log in as Admin with the same username. Confirm the OTP arrives at your address and the dashboard opens.
-- [ ] Confirm that Manish's address no longer receives admin OTPs. All earlier admin sessions are signed out automatically.
+- [ ] Set up e-mail sending first (section B). The transfer e-mails a confirmation code to the new address.
+- [ ] Follow **Part 2** of the guide: `python scripts\transfer_admin_email.py --authorized-by "<your name> - <reason> - <date>"`.
+- [ ] Verify the new administrator's OTP login (**Part 5**).
+- [ ] Confirm that the previous address no longer receives admin codes. Earlier admin sessions are signed out automatically.
+- [ ] *(Optional)* Give additional staff their own administrator login (**Part 3**). Remove admin rights when they are no longer needed (**Part 4**).
 
 ## F. Passwords
 

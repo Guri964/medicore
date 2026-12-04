@@ -49,11 +49,17 @@ def main():
 
     backup = db_setup.backup_database('pre-schema-migration')
     print(f'Backup created: {backup}')
-    db_setup.initialize_database()
-    applied = db_setup.ensure_schema()
-    print('Applied:', ', '.join(applied) or 'none')
+    db_setup.initialize_database()   # CREATE TABLE IF NOT EXISTS + additive ensure_schema()
+    db_setup.ensure_schema()
     conn = sqlite3.connect(db_path)
     try:
+        remaining = db_setup.pending_schema_changes(conn)
+        applied = [c for c in pending if c not in remaining]
+        print('Applied:')
+        for change in applied:
+            print(f'  + {change}')
+        for change in remaining:
+            print(f'  NOT applied: {change}')
         print('PRAGMA integrity_check:', conn.execute('PRAGMA integrity_check').fetchone()[0])
     finally:
         conn.close()

@@ -43,7 +43,7 @@ This used an isolated copy of commit `d8a45ee` on a temp DB, with the Groq clien
 
 ## 2. Automated backend tests: `python -m pytest -v`
 
-**Result: 128 passed, 0 failed, 0 skipped** (20.1 s). One deprecation warning comes from the third-party `anyio` pytest plugin and is unrelated.
+**Result: 139 passed, 0 failed, 0 skipped** (22.0 s). One deprecation warning comes from the third-party `anyio` pytest plugin and is unrelated.
 
 | File | Passed |
 |---|---|
@@ -52,7 +52,8 @@ This used an isolated copy of commit `d8a45ee` on a temp DB, with the Groq clien
 | `tests/test_admin_and_passwords.py` | 16 |
 | `tests/test_modules.py` | 13 |
 | `tests/test_database.py` | 12 |
-| **Total** | **128** |
+| `tests/test_admin_management.py` | 11 |
+| **Total** | **139** |
 
 ### Coverage of the required scenarios
 
@@ -82,6 +83,7 @@ This used an isolated copy of commit `d8a45ee` on a temp DB, with the Groq clien
 | Session security | `test_session_fixation_prevented`, `test_session_revoked_when_role_changes`, `test_email_change_revokes_target_sessions` | MOCKED-APP | PASS |
 | Admin e-mail correction (doctors) | `test_admin_lists_and_fixes_doctor_email`, `test_admin_email_update_validation` ×4 (invalid / placeholder / duplicate / empty), `test_admin_api_cannot_change_admin_email`, `test_update_user_email_list_is_read_only_and_cli_update_works` | MOCKED-APP | PASS |
 | Administrator e-mail transfer | `test_admin_transfer_functions` (admin-only target, validation, verification code to the new address, code expiry, ID preserved, OTPs invalidated, sessions revoked, audit row, admin can log in afterwards with the OTP going to the new address), `test_admin_transfer_cli_end_to_end` (real script in a subprocess, backup created), `test_admin_transfer_cli_refuses_non_admin_and_mismatch` | MOCKED-APP (code e-mail) | PASS |
+| Self-service admin management (`ADMIN_MANAGEMENT_GUIDE.txt`) | `test_interactive_transfer_with_emailed_code_then_new_admin_otp_login` (full interactive transfer: code e-mailed only to the new address, ID kept, backup, audit, then admin OTP login reaches only the new address), `test_interactive_transfer_wrong_code_or_cancel_changes_nothing`, `test_transfer_refuses_bad_addresses_before_sending_anything` ×3, `test_grant_admin_requires_username_confirmation_and_valid_email`, `test_granted_admin_logs_in_and_revoked_admin_is_signed_out`, `test_last_usable_admin_cannot_be_removed`, `test_list_users_is_read_only`, `test_guide_manual_sql_blocks_work_with_the_app` (runs the SQL **extracted from the guide**: old admin session signed out, new address receives OTP, granted admin can log in, revoked admin signed out, integrity ok), `test_guide_contains_no_real_email_addresses` | MOCKED-APP | PASS |
 | Password hashing | `test_hash_and_verify_helpers`, `test_signup_stores_hashed_password_and_normalises`, `test_admin_created_doctor_and_lab_hashed`, `test_new_database_seed_has_no_plaintext_or_malformed_emails` | — | PASS |
 | Password migration | `test_password_migration`: dry run, then `--apply` on the simulated 45-user DB. All 45 hashed, each verifies against its original, no other column changed, passwords never printed, idempotent re-run. | — | PASS |
 | Signup rules | `test_signup_rejects_doctor_role_ci_duplicates_and_bad_input` | — | PASS |
@@ -101,8 +103,13 @@ To confirm the tests detect regressions, I temporarily re-introduced each origin
 | No role check at `/login` | `test_patient_otp_cannot_open_doctor_or_admin_session` |
 | `starttls()` without a verified SSL context (original) | `test_starttls_with_verified_context_and_app_password_spaces_removed` |
 | No wrong-attempt cap | `test_otp_invalidated_after_max_wrong_attempts` |
+| No last-administrator guard in `set_user_role.py` | `test_last_usable_admin_cannot_be_removed` |
+| Admin grant confirmed with `YES` instead of the username | `test_grant_admin_requires_username_confirmation_and_valid_email` |
+| No e-mail check when granting Administrator | `test_grant_admin_requires_username_confirmation_and_valid_email` |
+| Guide SQL without the `session_version` bump | `test_guide_manual_sql_blocks_work_with_the_app` |
+| Guide SQL with a table-name typo | `test_guide_manual_sql_blocks_work_with_the_app` |
 
-After restoring, the full suite passed again (128/128).
+After restoring, the full suite passed again (139/139).
 
 ---
 
@@ -144,7 +151,7 @@ The simulated audit output is saved in `docs/SAMPLE_DB_AUDIT_SIMULATED.md`, clea
 
 1. **Real SMTP delivery: NOT verified.** No Gmail App Password was available, and the sandbox blocks outbound SMTP. The client must run `python scripts\check_email_config.py --send` and do one real OTP login per role.
 2. **Production database: NOT available.** The 45-user count, `doctorm`'s record and the real malformed e-mails were verified only on a **simulated** database rebuilt from the original code. Run `python scripts\db_audit.py --expected-users 45` on the real DB.
-3. **Administrator transfer: NOT executed** on any real data, as required. It waits for the client's verified address and written authorisation.
+3. **Administrator transfer: NOT executed** on any real data, as required. The hospital performs it itself with `ADMIN_MANAGEMENT_GUIDE.txt`. The guide's expected outputs come from runs on a simulated copy, with addresses replaced by placeholders. The `sqlite3.exe` dot-commands (`.headers`, `.mode`, `.quit`) and DB Browser steps were not run, because those tools are unavailable here. The SQL statements themselves were executed by the tests with the same SQLite engine.
 4. **Windows / PowerShell: not executed.** The commands in `howtorun.txt` were written for PowerShell but run here on Linux. All paths use `os.path`, so they are platform-independent.
 5. **Visual browser rendering was not screenshotted.** The Tailwind CDN can't be reached from the sandbox. Template changes were limited to a few functional elements reusing existing classes, and the page's JavaScript behaviour was tested in jsdom.
 6. The in-memory rate limiter is per process (see CHANGES.md §5).

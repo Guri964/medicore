@@ -150,33 +150,26 @@ doctor accounts are created by the administrator (Admin dashboard -> + Add Docto
 
 
 ---------------------------------------------------------------------
-9. TRANSFER THE ADMINISTRATOR E-MAIL TO THE CLIENT
+9. ADMINISTRATOR MANAGEMENT (CHANGE ADMIN E-MAIL, ADD/REMOVE ADMINS)
 ---------------------------------------------------------------------
-ONLY after the client has given (a) their e-mail address in writing and
-(b) written authorisation. SMTP (section 5) must work first.
+The hospital can do this on its own. The full step-by-step guide, with
+expected outputs, safety rules, manual SQL alternatives and the OTP login
+check, is in ADMIN_MANAGEMENT_GUIDE.txt. Quick reference:
 
-PS> python scripts\transfer_admin_email.py --authorized-by "Client name, approval e-mail dated 2026-12-04"
+Change the admin e-mail (keeps user ID 1, username "admin" and all records;
+SMTP from section 5 must work, because a confirmation code is e-mailed to the
+new address):
+PS> python scripts\transfer_admin_email.py --authorized-by "<your name> - <reason> - <date>"
 
-The script:
-  - shows the target account (user ID 1, username admin) and refuses if it is
-    not an Administrator;
-  - asks for the new address twice (it is never typed on the command line);
-  - rejects invalid / placeholder addresses and addresses used by another account;
-  - e-mails a 6-digit confirmation code to the NEW address; the client reads it
-    back to you and you type it in (proves the client receives admin OTPs);
-  - asks you to type TRANSFER, takes a backup, updates only users.email,
-    keeps the user ID / username / role / all related records;
-  - cancels outstanding admin OTPs, signs out every existing admin session,
-    and writes an audit entry (auth_audit_log).
-Then log in at /login as Admin with the same username; the OTP goes to the client.
+See administrators / find a user ID (read-only):
+PS> python scripts\list_users.py --role Administrator
+PS> python scripts\list_users.py --search <name>
 
-Alternative non-interactive input (address held in a session variable, not in history):
-PS> $env:NEW_ADMIN_EMAIL = Read-Host "Client admin e-mail"
-PS> python scripts\transfer_admin_email.py --email-env NEW_ADMIN_EMAIL --authorized-by "..."
-PS> Remove-Item Env:NEW_ADMIN_EMAIL
-
-Use another account ID with --user-id N. --skip-verification exists only for
-when SMTP cannot be used and the address was verified another way (not recommended).
+Give or remove administrator rights (type the username to confirm):
+PS> python scripts\set_user_role.py --user-id <ID> --role Administrator --authorized-by "<your name> - <reason> - <date>"
+PS> python scripts\set_user_role.py --user-id <ID> --role Patient --authorized-by "<your name> - <reason> - <date>"
+The script refuses users without a valid e-mail, and refuses to remove the
+last administrator.
 
 
 ---------------------------------------------------------------------
@@ -195,8 +188,8 @@ Only enter addresses confirmed by the person. Never guess or invent addresses.
 ---------------------------------------------------------------------
 11. CONFIRMED ROLE CORRECTIONS (e.g. "doctorm")
 ---------------------------------------------------------------------
-Roles are NEVER changed automatically. After the client confirms in writing:
-PS> python scripts\set_user_role.py --user-id 35 --role Doctor --department Cardiology --specialization Cardiology --license IMC-12345 --authorized-by "Client confirmation 2026-12-04"
+Roles are NEVER changed automatically. After the change has been confirmed:
+PS> python scripts\set_user_role.py --user-id 35 --role Doctor --department Cardiology --specialization Cardiology --license IMC-12345 --authorized-by "<your name> - confirmed role correction - <date>"
 (Use the real user ID from the audit report.) A doctor profile is created if
 missing; the existing patient profile is kept for review; a backup is taken.
 

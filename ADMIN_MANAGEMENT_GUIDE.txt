@@ -1,0 +1,659 @@
+C362 MEDICORE - ADMINISTRATOR MANAGEMENT GUIDE (WINDOWS POWERSHELL)
+=====================================================================
+
+This guide lets the hospital manage administrator access on its own after
+delivery. No source code changes are needed.
+
+  Part 1  Before you start (one-time checks)
+  Part 2  Replace the existing admin e-mail (recommended handover)
+  Part 3  Give administrator rights to another existing user
+  Part 4  Remove administrator rights from a user
+  Part 5  Verify the new administrator's OTP login
+  Part 6  Manual database commands (alternative to the scripts)
+  Part 7  Backups and undoing a change
+  Part 8  Error messages and what to do
+
+HOW TO READ THIS GUIDE
+- Lines starting with "PS>" are commands typed in PowerShell. Do not type "PS>".
+- Text in <angle brackets> is a placeholder. Replace it, including the
+  brackets, e.g. <your name> -> Anita Verma.
+- The "Expected output" blocks come from a test run on a COPY of the database.
+  * Real e-mail addresses were replaced by placeholders such as <new e-mail>.
+  * Masked addresses like n***@y***.com show only the first letters.
+  * Your IDs, dates and backup file names will be different.
+- Nothing in this guide contains or needs a real e-mail address. You type the
+  address yourself when a script asks for it.
+
+IMPORTANT RULES
+- Only an authorised person should run these commands. Everything is
+  recorded in the database audit log (auth_audit_log).
+- Every script makes a backup before changing anything. Part 7 shows how to
+  restore one.
+- Administrators log in with a 6-digit code (OTP) sent by e-mail. An
+  administrator whose e-mail address cannot receive mail cannot log in.
+  The scripts check this for you; the manual SQL commands in Part 6 do NOT.
+
+
+=====================================================================
+PART 1 - BEFORE YOU START (ONE-TIME CHECKS)
+=====================================================================
+
+1.1 Open PowerShell in the project folder and activate the environment
+----------------------------------------------------------------------
+PS> cd "C:\path\to\medicore"
+PS> .\.venv\Scripts\Activate.ps1
+
+Expected: the prompt now starts with (.venv), for example
+  (.venv) PS C:\path\to\medicore>
+
+Do this in every new PowerShell window. If activation is blocked, run this
+once and try again:
+PS> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+
+1.2 Make sure e-mail (SMTP) works
+---------------------------------
+Both the transfer script (Part 2) and the OTP login (Part 5) send e-mail.
+SENDER_EMAIL and SENDER_PASSWORD (a Gmail App Password) must be set in the
+.env file. howtorun.txt, section 4, explains how.
+
+PS> python scripts\check_email_config.py
+
+Expected output when configured:
+  SMTP host     : smtp.gmail.com:587 (starttls, timeout 15.0s)
+  SENDER_EMAIL  : h***@y***.com
+  SENDER_PASSWORD: set (16 chars)
+  Static configuration checks passed.
+
+Expected output when NOT configured (fix .env first):
+  SMTP host     : smtp.gmail.com:587 (starttls, timeout 15.0s)
+  SENDER_EMAIL  : (not set)
+  SENDER_PASSWORD: (not set)
+    PROBLEM: SENDER_EMAIL is not set
+    PROBLEM: SENDER_PASSWORD is not set
+
+Real delivery test. This sends ONE message to the sender mailbox itself:
+PS> python scripts\check_email_config.py --send
+Expected last line:
+  RESULT: SUCCESS (check the inbox/spam folder)
+If it says "RESULT: FAILED (...)", see Part 8.
+
+1.3 See who the administrators are (read-only; changes nothing)
+---------------------------------------------------------------
+PS> python scripts\list_users.py --role Administrator
+
+Expected output:
+    ID  Username             Role           Full name                E-mail status E-mail
+  --------------------------------------------------------------------------------------------------------------
+     1  admin                Administrator  System Administrator     OK            <current admin e-mail>
+
+  1 user(s) shown. Administrators able to receive OTPs (whole database): 1
+
+Other useful read-only searches:
+PS> python scripts\list_users.py --search <part of name, username or e-mail>
+PS> python scripts\list_users.py --user-id <ID>
+
+"E-mail status" meanings:
+  OK           valid address; login codes can be delivered
+  INVALID      malformed, e.g. two dots in a row (dr..name@...); cannot log in
+  PLACEHOLDER  dummy domain (hospital.com, example.com, email.com, test.com); cannot log in
+  MISSING      no address
+
+1.4 Database upgraded?
+----------------------
+If the updated application has already been started once, the database is
+already up to date. Otherwise run:
+PS> python scripts\migrate_db.py --apply
+(Safe and additive only: a backup is taken first and nothing is deleted.)
+
+
+=====================================================================
+PART 2 - REPLACE THE EXISTING ADMIN E-MAIL (RECOMMENDED HANDOVER)
+=====================================================================
+
+Use this to hand the existing "admin" account (user ID 1) to a new person.
+- Only the e-mail address changes. The user ID, username "admin", role and
+  all records stay the same.
+- After the change, login codes go to the new address only. The previous
+  mailbox can no longer log in to this account.
+- Everyone currently logged in as this admin is signed out.
+
+You need:
+- PowerShell open as in Part 1.1, and working e-mail (Part 1.2).
+- The new person's e-mail address.
+- The new person reachable (phone or in person). The script e-mails them a
+  6-digit confirmation code, and they read it back to you. This proves the
+  address works before the switch, so you cannot lock yourself out.
+
+2.1 THE COMMAND
+---------------
+PS> python scripts\transfer_admin_email.py --authorized-by "<your name> - <reason> - <date>"
+
+Example:
+PS> python scripts\transfer_admin_email.py --authorized-by "Anita Verma (IT) - admin handover approved by Director - 2026-12-15"
+
+--authorized-by is a free-text note saved in the audit log (who did it and
+why). It is required.
+
+2.2 STEP BY STEP
+----------------
+Step 1. Run the command above. The script shows the target account:
+          Target account: id=1 username='admin' role=Administrator current e-mail=m***@c***.com
+        Check that this is the account you mean.
+
+Step 2. Type the new e-mail address and press Enter. Type it again to confirm.
+          New administrator e-mail: <new e-mail>
+          Re-enter the new e-mail: <new e-mail>
+
+Step 3. The script sends a confirmation code to the new address:
+          Sending a confirmation code to n***@y***.com ...
+        Ask the new person to open the e-mail "MediCore AI - confirm
+        administrator e-mail transfer" (check spam too), and to read you the
+        6-digit code.
+
+Step 4. Type the code. You get 3 attempts; the code is valid for 10 minutes.
+          Enter the 6-digit code received at the new address (attempt 1/3): <6-digit code>
+          Address verified.
+
+Step 5. Type TRANSFER (capital letters) to confirm.
+          Change admin id=1 e-mail m***@c***.com -> <new e-mail>? Type TRANSFER to continue: TRANSFER
+
+Step 6. The script makes a backup and applies the change.
+
+Complete expected output (successful run):
+  Target account: id=1 username='admin' role=Administrator current e-mail=m***@c***.com
+  New administrator e-mail: <new e-mail>
+  Re-enter the new e-mail: <new e-mail>
+  Sending a confirmation code to n***@y***.com ...
+  Enter the 6-digit code received at the new address (attempt 1/3): <6-digit code>
+  Address verified.
+  Change admin id=1 e-mail m***@c***.com -> <new e-mail>? Type TRANSFER to continue: TRANSFER
+  Backup created: C:\path\to\medicore\database\backups\hospital-20261204-130104-562779-pre-admin-email-transfer.db
+  Transfer complete:
+    user id preserved : 1  (username 'admin')
+    e-mail            : m***@c***.com -> <new e-mail>
+    OTPs invalidated  : 0
+    sessions revoked  : yes (all existing admin sessions must sign in again)
+  Next: sign in at /login with the Admin card and username 'admin'; the OTP will go to the new address.
+  Rollback: python scripts/db_backup.py restore "C:\path\to\medicore\database\backups\hospital-20261204-130104-562779-pre-admin-email-transfer.db"
+
+Step 7. Write down the backup file name. Then verify the login (Part 5).
+
+Nothing is changed if you stop at any point before TRANSFER: press Ctrl+C,
+type something else, or let the code expire.
+
+2.3 Options
+-----------
+--user-id <ID>
+    Change a different administrator account, e.g. --user-id 36.
+    The script refuses if that user is not an Administrator.
+
+--email-env <VARIABLE>
+    Read the address from a PowerShell variable instead of typing it at the
+    prompt (useful for remote sessions). The address is not saved in
+    command history:
+      PS> $env:NEW_ADMIN_EMAIL = Read-Host "New admin e-mail"
+      PS> python scripts\transfer_admin_email.py --email-env NEW_ADMIN_EMAIL --authorized-by "<your name> - <reason> - <date>"
+      PS> Remove-Item Env:NEW_ADMIN_EMAIL
+
+--skip-verification
+    Skips the confirmation code. NOT recommended: if the address is wrong,
+    nobody can log in as this admin until you restore a backup (Part 7).
+    Use only if e-mail cannot be sent yet and you are certain the address
+    is correct.
+
+--db <path>
+    Use a different database file. Default: database\hospital.db
+
+2.4 What the script refuses (expected messages; nothing is changed)
+-------------------------------------------------------------------
+Addresses typed differently:
+  ERROR: the addresses do not match; nothing changed
+Malformed address:
+  ERROR: invalid e-mail address (consecutive dots in local part)
+Dummy domain:
+  ERROR: placeholder/reserved domains cannot receive OTPs
+Address already used by another account:
+  ERROR: another account already uses this address (duplicate-account conflict)
+Same as the current address:
+  ERROR: the new address is the same as the current one
+Wrong code typed three times:
+  Incorrect or expired code.
+  ERROR: address not verified; nothing changed
+TRANSFER not typed:
+  Cancelled; nothing changed
+The user ID is not an administrator:
+  ERROR: user id 4 is not an Administrator (role='Doctor'); aborting
+E-mail not configured:
+  [EMAIL ERROR] ConfigurationError: SENDER_EMAIL or SENDER_PASSWORD not set
+  ERROR: could not send the confirmation code (ConfigurationError). Fix the SMTP settings (python scripts/check_email_config.py) and retry. Nothing was changed.
+  (The [EMAIL ERROR] line may appear twice. That is normal: one copy goes to
+  the screen, one to the log.)
+--authorized-by missing:
+  transfer_admin_email.py: error: the following arguments are required: --authorized-by
+
+
+=====================================================================
+PART 3 - GIVE ADMINISTRATOR RIGHTS TO ANOTHER EXISTING USER
+=====================================================================
+
+Use this when an additional person, or a replacement, should have their own
+administrator login.
+
+The person must already have an account with a valid e-mail address.
+- If they have no account, ask them to register at /signup as a Patient,
+  using their own real e-mail address. Then continue below.
+- If their address is wrong, correct it first. Use Admin dashboard ->
+  "Accounts Needing Email Correction", or run:
+    PS> python scripts\update_user_email.py --user-id <ID>
+
+3.1 Find the user ID (read-only)
+--------------------------------
+PS> python scripts\list_users.py --search <name or username>
+
+Expected output:
+    ID  Username             Role           Full name                E-mail status E-mail
+  --------------------------------------------------------------------------------------------------------------
+    36  rohit_k              Patient        Rohit_K                  OK            <their e-mail>
+
+Make sure "E-mail status" is OK.
+
+3.2 THE COMMAND
+---------------
+PS> python scripts\set_user_role.py --user-id <ID> --role Administrator --authorized-by "<your name> - <reason> - <date>"
+
+Example:
+PS> python scripts\set_user_role.py --user-id 36 --role Administrator --authorized-by "Anita Verma (IT) - approved by Director - 2026-12-15"
+
+3.3 STEP BY STEP
+----------------
+Step 1. The script shows the user, their e-mail and the role change. Check all three.
+Step 2. To confirm, type the user's USERNAME exactly as shown. This protects
+        against a mistyped ID. Anything else cancels.
+Step 3. The script makes a backup, changes the role, signs the user out of
+        existing sessions, and writes an audit entry.
+
+Expected output (success):
+  User    : id=36 username='rohit_k' name='Rohit_K'
+  E-mail  : <their e-mail>
+  Role    : Patient -> Administrator
+  Administrator privileges are changing. Type rohit_k to continue: rohit_k
+  Backup created: C:\path\to\medicore\database\backups\hospital-20261204-130147-106628-pre-role-change.db
+  Role changed: id=36 'rohit_k' Patient -> Administrator
+    note: existing patient profile kept
+    OTPs invalidated and existing sessions of this user signed out.
+  Next: the user signs in at /login with the Admin card; the OTP goes to the e-mail shown above.
+  Rollback: python scripts/db_backup.py restore "C:\path\to\medicore\database\backups\hospital-20261204-130147-106628-pre-role-change.db"
+
+Step 4. Verify (read-only):
+PS> python scripts\list_users.py --role Administrator
+Expected output (both administrators listed):
+     1  admin                Administrator  System Administrator     OK            <admin e-mail>
+    36  rohit_k              Administrator  Rohit_K                  OK            <their e-mail>
+
+  2 user(s) shown. Administrators able to receive OTPs (whole database): 2
+
+Step 5. The new administrator logs in as described in Part 5. They use their
+        OWN username with the "Admin" card.
+
+Notes
+- The role is replaced, not added. The user now logs in only with the Admin
+  card. Their old patient or doctor records are kept untouched.
+- Doctors who also need admin access: create a separate account for the
+  admin role, so the doctor account keeps working with the Doctor card.
+
+3.4 Expected refusals (nothing is changed)
+------------------------------------------
+User without a usable e-mail address:
+  ERROR: This user has no valid e-mail address, so they could not receive the admin login OTP. Correct it first (Admin dashboard or scripts/update_user_email.py), then retry; nothing changed
+Username not typed correctly:
+  Cancelled; nothing changed
+User already has this role:
+  ERROR: User already has this role; nothing changed
+Misspelled role:
+  ERROR: unsupported role 'Superuser'; use Patient, Doctor, Administrator or Lab
+  ("Admin" is accepted as a short form of "Administrator".)
+
+
+=====================================================================
+PART 4 - REMOVE ADMINISTRATOR RIGHTS FROM A USER
+=====================================================================
+
+Set the user back to their normal role: Patient, Doctor or Lab.
+
+PS> python scripts\set_user_role.py --user-id <ID> --role Patient --authorized-by "<your name> - <reason> - <date>"
+
+Expected output (success):
+  User    : id=36 username='rohit_k' name='Rohit_K'
+  E-mail  : <their e-mail>
+  Role    : Administrator -> Patient
+  Administrator privileges are changing. Type rohit_k to continue: rohit_k
+  Backup created: C:\path\to\medicore\database\backups\hospital-20261204-130147-449255-pre-role-change.db
+  Role changed: id=36 'rohit_k' Administrator -> Patient
+    OTPs invalidated and existing sessions of this user signed out.
+  Rollback: python scripts/db_backup.py restore "C:\path\to\medicore\database\backups\hospital-20261204-130147-449255-pre-role-change.db"
+
+- The user is signed out immediately. If they were on the admin dashboard,
+  their next click goes to the login page.
+- Changing to Patient creates a patient profile if they did not have one
+  ("note: patient profile created").
+- Changing to Doctor requires --department <name> if they have no doctor
+  profile. --specialization <text> and --license <number> are optional.
+- SAFETY: the script refuses to remove the LAST administrator who can
+  receive e-mail:
+    ERROR: Refusing to remove the last administrator with a valid e-mail address. Grant Administrator to another user first; nothing changed
+  Grant the new administrator first (Part 3), check they can log in
+  (Part 5), and only then remove the old one.
+
+To take access away from the previous owner of the built-in "admin"
+account (user ID 1), use Part 2 instead (change its e-mail address).
+That account then belongs to the new person; the old mailbox stops
+receiving its login codes.
+
+
+=====================================================================
+PART 5 - VERIFY THE NEW ADMINISTRATOR'S OTP LOGIN
+=====================================================================
+
+Do this after every change in Parts 2, 3 and 4.
+
+5.1 Start the application (if it is not running)
+------------------------------------------------
+PS> python app.py
+Keep this window open. It shows the server log used in step 5.3.
+
+5.2 Log in (done by the new administrator)
+------------------------------------------
+1. Open http://127.0.0.1:5000/login (or the hospital's address for the app).
+2. Click the "Admin" role card.
+3. Type the username: "admin" after Part 2, or the user's own username
+   after Part 3. Capitals and extra spaces do not matter.
+4. Click "Send OTP". The page shows:
+     If the username and role match an account with a valid registered
+     email address, a 6-digit code has been sent to it. The code expires
+     in 10 minutes.
+   The page shows this same message even when the details are wrong. This
+   stops outsiders from finding usernames, so check step 5.3 to be sure the
+   code was really sent.
+5. Open the e-mail "Your MediCore AI Login OTP" in the NEW mailbox (check
+   spam). Type the 6-digit code and click Verify.
+6. Expected: "Signing you in..." and then the Admin Dashboard opens.
+
+5.3 Check the server window
+---------------------------
+Expected lines (the address is masked):
+  INFO:medicore.auth:[AUTH] OTP emailed to user_id=1 (n***@y***.com)
+  INFO:medicore.auth:[AUTH] Login successful for user_id=1 role=Administrator
+
+The masked address must match the NEW address (same first letters and
+ending). Other lines you may see:
+  [AUTH] Login failed for user_id=1: Invalid OTP.
+      Wrong code typed. Try again; after 5 wrong tries, request a new code.
+  [AUTH] OTP requested for unknown identifier/role (id=...); no email sent
+      Wrong username, or the wrong role card was chosen.
+  [AUTH] OTP not sent for user_id=N: registered email is ...
+      The account's e-mail is invalid or a placeholder (see Part 3).
+  [AUTH] OTP email delivery failed for user_id=N (SMTPAuthenticationError)
+      E-mail settings problem; the login page also shows an error (Part 8).
+
+5.4 Final checks
+----------------
+a) Old mailbox (after Part 2): the previous owner receives NO code when
+   "Send OTP" is used for this account. Their old login sessions were
+   ended automatically.
+b) Audit log (read-only):
+   PS> python scripts\list_users.py --audit 5
+   Expected output (newest first):
+     Last 3 audit event(s), newest first (times are UTC):
+       #3     2026-12-04 13:01:47  role_changed           user_id=36  by=cli:set_user_role authorized_by=<note>  Administrator -> Patient;
+       #2     2026-12-04 13:01:47  role_changed           user_id=36  by=cli:set_user_role authorized_by=<note>  Patient -> Administrator; existing patient profile kept
+       #1     2026-12-04 13:01:04  email_changed          user_id=1  by=cli:transfer_admin_email authorized_by=<note>  m***@c***.com -> n***@y***.com; otps_invalidated=0; sessions_revoked
+c) A code works only once, expires after 10 minutes, and a new "Resend
+   OTP" cancels the previous code. These are normal security rules.
+
+
+=====================================================================
+PART 6 - MANUAL DATABASE COMMANDS (ALTERNATIVE TO THE SCRIPTS)
+=====================================================================
+
+Use this ONLY if the scripts cannot be used. The scripts are safer: they
+check the e-mail address, make a backup, and stop you from locking out the
+last administrator. With manual SQL, YOU must do those checks yourself.
+
+6.1 Safety precautions (do all of them)
+---------------------------------------
+1. Stop the application (Ctrl+C in its window). This avoids "database is
+   locked" errors.
+2. Make a backup, and note the file name it prints:
+     PS> python scripts\db_backup.py backup --label before-manual-sql
+   Expected output:
+     Backup created: C:\path\to\medicore\database\backups\hospital-20261204-130244-413366-before-manual-sql.db
+   Also make a manual copy:
+     PS> Copy-Item database\hospital.db "database\hospital-manual-copy-$(Get-Date -Format yyyyMMdd-HHmm).db"
+3. Check the e-mail address yourself. It must be one exact address, typed
+   correctly, with no spaces, no two dots in a row, and not a dummy domain
+   (hospital.com, example.com, email.com, test.com).
+4. Always use the user ID in WHERE clauses (WHERE id = ...). Never update
+   without a WHERE clause.
+5. Type the role exactly as: Patient, Doctor, Administrator, Lab
+   (capital first letter; use "Administrator", not "Admin").
+6. Run each change between BEGIN IMMEDIATE; and COMMIT;
+   - If "SELECT changes();" shows anything other than 1, type ROLLBACK;
+     and nothing is saved.
+7. Afterwards, run PRAGMA integrity_check; (expected result: ok). Then
+   verify the login (Part 5).
+
+6.2 Open the database
+---------------------
+Tool: the official SQLite command-line program, "sqlite3.exe". Download
+"sqlite-tools-win-x64-....zip" from https://www.sqlite.org/download.html
+and extract sqlite3.exe, for example to C:\tools\sqlite\.
+
+PS> & "C:\tools\sqlite\sqlite3.exe" database\hospital.db
+sqlite> .headers on
+sqlite> .mode column
+
+(The "sqlite>" prompt is shown by the program; type only what follows it.
+To leave, type .quit)
+
+Graphical alternative: "DB Browser for SQLite" (sqlitebrowser.org).
+Paste the statements into the "Execute SQL" tab WITHOUT the BEGIN / COMMIT /
+ROLLBACK lines. Then click "Write Changes" to save, or "Revert Changes"
+to undo.
+
+6.3 Look up accounts (read-only)
+--------------------------------
+sqlite> SELECT id, username, role, email FROM users WHERE role = 'Administrator';
+Expected output:
+  id  username  role           email
+  --  --------  -------------  ----------------------
+  1   admin     Administrator  <current admin e-mail>
+
+sqlite> SELECT id, username, role, email FROM users WHERE lower(username) LIKE '%<part of name>%';
+
+6.4 Replace the admin e-mail manually (same result as Part 2)
+-------------------------------------------------------------
+Replace NEW-EMAIL-HERE with the new address in ALL places below. Replace 1
+with the admin's user ID if it is different.
+
+Check first. Both queries must return NO rows; otherwise the address is
+already used by another account:
+sqlite> SELECT id, username FROM users WHERE lower(trim(email)) = lower('NEW-EMAIL-HERE') AND id <> 1;
+sqlite> SELECT id, name FROM doctors WHERE lower(trim(email)) = lower('NEW-EMAIL-HERE') AND (user_id IS NULL OR user_id <> 1);
+
+Change:
+BEGIN IMMEDIATE;
+UPDATE users
+   SET email = 'NEW-EMAIL-HERE',
+       session_version = COALESCE(session_version, 0) + 1
+ WHERE id = 1 AND role = 'Administrator';
+SELECT changes();
+UPDATE user_otps SET used = 1 WHERE user_id = 1 AND used = 0;
+INSERT INTO auth_audit_log (event, actor, target_user_id, details, created_at)
+VALUES ('email_changed', 'manual-sql: <your name>', 1, 'admin e-mail changed manually', datetime('now'));
+COMMIT;
+
+What each line does:
+- session_version + 1 signs out every existing session of this admin.
+- "UPDATE user_otps" cancels codes that were already sent to the old address.
+- The INSERT records who made the change.
+Expected: "SELECT changes();" shows 1, then COMMIT runs without an error.
+If it shows 0, the ID is wrong or the user is not an Administrator: type
+ROLLBACK; instead of COMMIT;
+
+Verify:
+sqlite> SELECT id, username, role, email FROM users WHERE id = 1;
+Expected output:
+  id  username  role           email
+  --  --------  -------------  --------------
+  1   admin     Administrator  NEW-EMAIL-HERE   (your new address)
+
+Unlike Part 2, this does not test the new address. Ask the new person to
+log in immediately (Part 5). If no code arrives, restore the backup
+(Part 7).
+
+6.5 Give administrator rights manually (same result as Part 3)
+--------------------------------------------------------------
+Replace 36 with the user ID in ALL places below.
+
+Check first. The e-mail must be a real, correct address:
+sqlite> SELECT id, username, role, email FROM users WHERE id = 36;
+
+Change:
+BEGIN IMMEDIATE;
+UPDATE users
+   SET role = 'Administrator',
+       session_version = COALESCE(session_version, 0) + 1
+ WHERE id = 36;
+SELECT changes();
+UPDATE user_otps SET used = 1 WHERE user_id = 36 AND used = 0;
+INSERT INTO auth_audit_log (event, actor, target_user_id, details, created_at)
+VALUES ('role_changed', 'manual-sql: <your name>', 36, 'Patient -> Administrator (manual)', datetime('now'));
+COMMIT;
+Expected: "SELECT changes();" shows 1.
+
+6.6 Remove administrator rights manually (same result as Part 4)
+----------------------------------------------------------------
+Check first. The result must be 1 or more; if it is 0, this is the last
+administrator, so STOP:
+sqlite> SELECT COUNT(*) AS other_admins FROM users WHERE role = 'Administrator' AND id <> 36;
+Expected output:
+  other_admins
+  ------------
+  1
+
+Change:
+BEGIN IMMEDIATE;
+UPDATE users
+   SET role = 'Patient',
+       session_version = COALESCE(session_version, 0) + 1
+ WHERE id = 36 AND role = 'Administrator';
+SELECT changes();
+UPDATE user_otps SET used = 1 WHERE user_id = 36 AND used = 0;
+INSERT INTO auth_audit_log (event, actor, target_user_id, details, created_at)
+VALUES ('role_changed', 'manual-sql: <your name>', 36, 'Administrator -> Patient (manual)', datetime('now'));
+COMMIT;
+
+Unlike set_user_role.py, this does not create a patient profile. That is
+fine for a former administrator, but patient pages will show no personal
+records for them. Use the script (Part 4) if that matters.
+
+6.7 Finish
+----------
+sqlite> PRAGMA integrity_check;
+Expected output:
+  integrity_check
+  ---------------
+  ok
+sqlite> .quit
+PS> python app.py
+Then verify the login (Part 5).
+
+NEVER do these manually:
+- DELETE users
+- DROP tables
+- change the "id" column
+- edit the "password" column
+- edit user_otps codes
+Deleting a user breaks appointments, prescriptions and other linked
+records. Change the role or e-mail instead.
+
+
+=====================================================================
+PART 7 - BACKUPS AND UNDOING A CHANGE
+=====================================================================
+
+Create a backup at any time:
+PS> python scripts\db_backup.py backup --label <short-note>
+Expected output:
+  Backup created: C:\path\to\medicore\database\backups\hospital-20261204-130244-413366-<short-note>.db
+
+List backups (oldest first; size in bytes, then file name):
+PS> python scripts\db_backup.py list
+Expected output:
+       86016  C:\path\to\medicore\database\backups\hospital-20261204-130104-562779-pre-admin-email-transfer.db
+       86016  C:\path\to\medicore\database\backups\hospital-20261204-130147-106628-pre-role-change.db
+
+Undo a change by restoring the backup the script printed:
+1. Stop the application (Ctrl+C).
+2. PS> python scripts\db_backup.py restore "<backup file path>"
+   Expected output:
+     Restore C:\path\to\medicore\database\backups\hospital-20261204-130104-562779-pre-admin-email-transfer.db
+        over C:\path\to\medicore\database\hospital.db
+     This replaces the current database contents. Type RESTORE to continue: RESTORE
+     Restored. Safety copy of the previous database: C:\path\to\medicore\database\backups\hospital-20261204-130244-575236-pre-restore.db
+3. Start the application again: PS> python app.py
+
+WARNING: a restore brings back the WHOLE database as it was at backup
+time. Appointments and other data entered after the backup are lost from
+the live database. They remain in the "pre-restore" safety copy. To undo
+only an admin change, it is usually better to run the opposite script
+command. For example, run Part 2 again with the previous address, or
+Part 4 to remove a role that was given by mistake.
+
+Backups contain personal data. Keep the database\backups folder private,
+and delete old backups you no longer need.
+
+
+=====================================================================
+PART 8 - ERROR MESSAGES AND WHAT TO DO
+=====================================================================
+
+"ERROR: database not found: ..."
+    Run the command from the project folder, or add --db <path to hospital.db>.
+
+"database is locked"
+    Stop the application or close the database tool, then try again.
+
+"[EMAIL ERROR] SMTPAuthenticationError ..." / "RESULT: FAILED (SMTPAuthenticationError)"
+    - SENDER_PASSWORD must be a Gmail App Password, not the normal password.
+    - 2-Step Verification must be ON for the sender's Google account.
+    - Check SENDER_EMAIL in .env. Restart the application after editing .env.
+
+"[EMAIL ERROR] ConfigurationError: SENDER_EMAIL or SENDER_PASSWORD not set"
+    Fill in .env (howtorun.txt section 4).
+
+No code arrives, but the page said a code was sent:
+    Look at the server window (Part 5.3). Usually it is one of these:
+    - wrong role card
+    - wrong username
+    - the account's e-mail is invalid or a placeholder
+    - spam folder
+
+"Please wait N seconds before requesting another code"
+    This is the normal 60-second resend limit. Wait, then click "Resend OTP".
+
+"Too many requests. Please wait N seconds and try again." /
+"Too many codes requested. Please try again later."
+    Too many attempts. Wait for the time shown (up to about 15 minutes).
+    At most 5 codes per account per hour can be requested.
+
+The new admin is sent back to the login page:
+    Normal after any change in Parts 2-4. All sessions of that account end,
+    so log in again.
+
+Locked out: no administrator can log in
+    1. Stop the application.
+    2. Restore the backup made just before the last change (Part 7).
+    Or:
+    3. Use Part 6.4 or 6.5 to set a working e-mail address or role.
+    4. Then verify (Part 5).

@@ -1,15 +1,16 @@
 """
-Transfer the existing Administrator account's e-mail address to the client.
+Change the e-mail address of an existing Administrator account (e.g. hand over admin to a new person).
 
 The account keeps its user ID (default 1), username, role and every related
 record; only users.email changes. Afterwards all outstanding OTPs for the
 account are invalidated and all existing admin sessions are revoked.
 
-DO NOT RUN until the client has (1) supplied the address in writing and
-(2) authorised the transfer.
+Run by the hospital's own authorised operator (see ADMIN_MANAGEMENT_GUIDE.txt).
+The person who owns the new mailbox must be available to read back the
+confirmation code that is e-mailed to it.
 
 Usage (interactive - the address is typed twice, never passed on the command line):
-  python scripts/transfer_admin_email.py --authorized-by "Client name, approval email 2026-12-04"
+  python scripts/transfer_admin_email.py --authorized-by "Your name, reason/date"
 
 Options:
   --user-id N          target account (default 1)
@@ -21,7 +22,7 @@ Options:
 
 Flow: validate target is an Administrator -> validate address (syntax, not a
 placeholder, not used by another account) -> e-mail a 6-digit confirmation
-code to the NEW address and require it to be typed back (proves the client
+code to the NEW address and require it to be typed back (proves the new owner
 can receive admin OTPs, so the admin never gets locked out) -> backup ->
 update in one transaction -> audit log entry.
 """
@@ -107,7 +108,7 @@ def main():
     parser = base_parser('Transfer the Administrator e-mail address')
     parser.add_argument('--user-id', type=int, default=1)
     parser.add_argument('--authorized-by', required=True,
-                        help='Who authorised the transfer and how (recorded in auth_audit_log)')
+                        help='Free-text note: who approved/performed the change and why (recorded in auth_audit_log)')
     parser.add_argument('--email-env', help='Environment variable holding the new address')
     parser.add_argument('--skip-verification', action='store_true')
     parser.add_argument('--yes', action='store_true')
@@ -137,13 +138,13 @@ def main():
         new_email = precheck_email(conn, admin['id'], new_email)
 
         if args.skip_verification:
-            print('WARNING: skipping e-mail verification. Make sure the client can receive mail at this address, '
+            print('WARNING: skipping e-mail verification. Make sure the new owner can receive mail at this address, '
                   'otherwise admin login (OTP) will fail.')
         else:
             print(f'Sending a confirmation code to {mask_email(new_email)} ...')
             code, sent_at = send_verification_code(new_email)
             for attempt in range(1, MAX_CODE_ATTEMPTS + 1):
-                entered = input(f'Enter the code the client received (attempt {attempt}/{MAX_CODE_ATTEMPTS}): ')
+                entered = input(f'Enter the 6-digit code received at the new address (attempt {attempt}/{MAX_CODE_ATTEMPTS}): ')
                 if code_matches(code, entered, sent_at):
                     print('Address verified.')
                     break
@@ -166,7 +167,7 @@ def main():
         print(f'  e-mail            : {result["old_email_masked"]} -> {result["new_email"]}')
         print(f'  OTPs invalidated  : {result["otps_invalidated"]}')
         print('  sessions revoked  : yes (all existing admin sessions must sign in again)')
-        print('Next: sign in at /login as Admin with the same username; the OTP will go to the new address.')
+        print(f'Next: sign in at /login with the Admin card and username {result["username"]!r}; the OTP will go to the new address.')
         print(f'Rollback: python scripts/db_backup.py restore "{backup}"')
     finally:
         conn.close()

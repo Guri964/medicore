@@ -125,11 +125,12 @@ Adds one card in the existing style, **"Accounts Needing Email Correction"**. It
 | Script | Purpose |
 |---|---|
 | `db_audit.py` | **Read-only** Markdown report covering user count vs `--expected-users`, role inconsistencies (incl. username-suggests-role such as `doctorm`, reported only), username whitespace and case-insensitive duplicates, malformed/placeholder/duplicate e-mails (users and doctors), plaintext password count (values never shown), orphaned foreign keys, and `integrity_check`. |
-| `migrate_db.py` | Dry-run or `--apply` of the additive schema migrations. |
+| `migrate_db.py` | Dry-run or `--apply` of the additive schema migrations. Lists each change actually applied. |
 | `migrate_passwords.py` | Dry-run or `--apply`. Hashes plaintext passwords in one transaction, verifies each hash first, and is idempotent. |
 | `transfer_admin_email.py` | Verified administrator e-mail transfer (see section 4). |
 | `update_user_email.py` | CLI equivalent of the admin e-mail correction panel. `--list` is read-only. |
-| `set_user_role.py` | Applies a **client-confirmed** role change. Creates the doctor profile if needed and keeps the patient profile. |
+| `set_user_role.py` | Applies a confirmed role change, including granting or removing Administrator. Granting requires a valid e-mail and typing the username. Removing the last usable administrator is refused. Creates the doctor/patient profile if needed and keeps existing profiles. |
+| `list_users.py` | **Read-only** user listing (by role, search or ID) with e-mail deliverability status, plus recent audit events. |
 | `db_backup.py` | `backup` / `list` / `restore` (integrity check plus a safety copy). |
 | `check_email_config.py` | Static SMTP checks. `--send` sends a real test mail to the sender's own mailbox. |
 
@@ -140,6 +141,7 @@ Adds one card in the existing style, **"Accounts Needing Email Correction"**. It
 - `requirements-dev.txt` (new): `pytest`.
 - `howtorun.txt` (new): full PowerShell guide. `how_to_run.txt` keeps its content plus a pointer.
 - `CLIENT_ACTION_CHECKLIST.md`, `TEST_REPORT.md`, `docs/SAMPLE_DB_AUDIT_SIMULATED.md` (new).
+- `ADMIN_MANAGEMENT_GUIDE.txt` (new): self-service administrator management for the hospital. Covers changing the admin e-mail, granting/removing admin rights, manual SQL with safety steps, OTP login verification, backups and troubleshooting, with example commands and expected outputs.
 - `tests/` (new): see `TEST_REPORT.md`.
 
 ---
@@ -164,7 +166,7 @@ The script `scripts/transfer_admin_email.py` works as follows:
 - It updates only `users.email`, in one transaction, keeping the ID, username, role and relationships.
 - It invalidates OTPs, revokes all admin sessions (`session_version + 1`) and writes an audit row.
 
-**It has not been run against any real database.** It waits for the client's verified address and authorisation.
+**It has not been run against any real database.** The hospital runs it itself, following `ADMIN_MANAGEMENT_GUIDE.txt`.
 
 ## 5. Known limitations / not done
 

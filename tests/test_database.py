@@ -111,6 +111,7 @@ def test_migrate_db_script_dry_run_then_apply(legacy):
     assert _sha(path) == digest                                   # dry run wrote nothing
     r = _run('migrate_db.py', '--apply', db=path)
     assert r.returncode == 0 and 'integrity_check: ok' in r.stdout, r.stdout + r.stderr
+    assert '+ add column users.session_version' in r.stdout and 'NOT applied' not in r.stdout
     assert 'up to date' in _run('migrate_db.py', db=path).stdout
 
 
